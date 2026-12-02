@@ -244,6 +244,17 @@ button, input { font: inherit; }
 }
 
 /* 人気ランキング */
+.chip--ranking {
+  display: inline-flex; align-items: center; gap: 6px;
+  border-color: color-mix(in srgb, var(--orange) 45%, var(--line));
+  color: #b4490f; background: #fff7f1;
+}
+.chip--ranking:hover { border-color: var(--orange); }
+.chip--ranking.is-open { background: linear-gradient(135deg, #ff8a3d, var(--orange)); border-color: var(--orange); color: #fff; }
+.chip__caret { font-size: 0.75em; transition: transform 0.15s ease; }
+.chip--ranking.is-open .chip__caret { transform: rotate(180deg); }
+.ranking { animation: ranking-in 0.18s ease-out; }
+@keyframes ranking-in { from { opacity: 0; transform: translateY(-6px); } to { opacity: 1; transform: none; } }
 .ranking {
   margin-top: 20px;
   background: var(--card); border: 1px solid var(--line); border-radius: var(--radius);
@@ -290,7 +301,8 @@ a.ranking__row:focus-visible { outline: 3px solid var(--brand-500); outline-offs
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .app-card, .app-card__icon, .create-button, .button__arrow { transition: none; }
+  .app-card, .app-card__icon, .create-button, .button__arrow, .chip__caret { transition: none; }
+  .ranking { animation: none; }
   .app-card:hover, .app-card:focus-within, .app-card:hover .app-card__icon { transform: none; }
 }
 

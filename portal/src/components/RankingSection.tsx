@@ -32,10 +32,10 @@ export function RankingSection({ ranking, apps, colorIndex, demo = false, limit 
   const max = ranked[0].count;
 
   return (
-    <section className="ranking" aria-labelledby="ranking-title">
+    <section id="ranking-panel" className="ranking" aria-labelledby="ranking-title">
       <div className="ranking__head">
         <h2 id="ranking-title" className="ranking__title">
-          <span aria-hidden="true">🏆</span> 人気ランキング
+          <span aria-hidden="true">🏆</span> 人気アプリランキング
         </h2>
         <p className="ranking__note">
           過去{ranking.days}日の利用回数{demo ? '（デモ用の数字）' : ''}

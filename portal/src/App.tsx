@@ -27,6 +27,7 @@ export default function App({ apps = portalApps, loadViewer, loadRanking = noRan
   const [query, setQuery] = useState('');
   const [category, setCategory] = useState<CategoryFilter>('all');
   const [ranking, setRanking] = useState<Ranking | null>(null);
+  const [rankingOpen, setRankingOpen] = useState(false);
 
   useEffect(() => {
     let alive = true;
@@ -103,8 +104,22 @@ export default function App({ apps = portalApps, loadViewer, loadRanking = noRan
               categories={categories}
               category={activeCategory}
               onCategoryChange={setCategory}
+              extraChip={
+                ranking && (
+                  <button
+                    type="button"
+                    className={rankingOpen ? 'chip chip--ranking is-open' : 'chip chip--ranking'}
+                    aria-expanded={rankingOpen}
+                    aria-controls="ranking-panel"
+                    onClick={() => setRankingOpen((open) => !open)}
+                  >
+                    <span aria-hidden="true">🏆</span>人気アプリランキング
+                    <span className="chip__caret" aria-hidden="true">▾</span>
+                  </button>
+                )
+              }
             />
-            {ranking && (
+            {ranking && rankingOpen && (
               <RankingSection
                 ranking={ranking}
                 apps={visibleApps}
