@@ -2,10 +2,12 @@
 // - ログインは App Service の認証（Easy Auth・ミダックのテナント限定）。ロールは Entra のアプリ ロール
 // - どのパスを誰が使えるか・CSP などのヘッダーは、Static Web Apps 用に自動生成した設定をそのまま使う
 // - 外部のライブラリは使わない（Node.js の標準機能だけ）
+import { statSync } from 'node:fs';
 import { readFile, stat } from 'node:fs/promises';
 import { extname, join, normalize, sep } from 'node:path';
 import { authorize } from './routes.mjs';
 import { principalFromEasyAuth, toSwaHeader } from './principal.mjs';
+import { appPathOf } from './usage.mjs';
 
 const TYPES = {
   '.html': 'text/html; charset=utf-8',
@@ -73,8 +75,9 @@ async function resolveFile(distDir, path) {
 /**
  * リクエストを処理する関数を作る。
  * api: { tasukuriExtract, read, aiExtract }（api/src/lib の処理。テストでは差し替える）
+ * usage: アプリの利用回数（usage.mjs の createUsageStore）。なければ数えない
  */
-export function createHandler({ distDir, config, api, trustPrincipal, log = () => {} }) {
+export function createHandler({ distDir, config, api, trustPrincipal, usage = null, log = () => {} }) {
   const root = normalize(distDir);
 
   async function sendPage(res, status, page, headers) {
@@ -84,6 +87,16 @@ export function createHandler({ distDir, config, api, trustPrincipal, log = () =
     } catch {
       send(res, status, { ...headers, 'Content-Type': 'text/plain; charset=utf-8' }, String(status));
     }
+  }
+
+  /** 人気ランキング（過去30日）。この人が使えるアプリだけ返す */
+  function usageRanking(principal) {
+    if (!usage) return { available: false, days: 30, items: [] };
+    const items = usage
+      .ranking(30)
+      .filter((item) => authorize(config, item.path, principal).action === 'allow')
+      .filter(({ path }) => { try { return !!statSync(join(root, path, 'index.html')).isFile(); } catch { return false; } });
+    return { available: true, days: 30, items };
   }
 
   async function handleApi(req, res, url, principal, headers) {
@@ -98,6 +111,9 @@ export function createHandler({ distDir, config, api, trustPrincipal, log = () =
       }
     };
     let m;
+    if (req.method === 'GET' && url.pathname === '/api/usage/ranking') {
+      return sendJson(res, 200, headers, usageRanking(principal));
+    }
     if (req.method === 'POST' && url.pathname === '/api/cp-tasukuri/extract') {
       return reply(await api.tasukuriExtract({ principalHeader, body: await jsonBody() }));
     }
@@ -138,6 +154,10 @@ export function createHandler({ distDir, config, api, trustPrincipal, log = () =
       const type = TYPES[extname(found.file).toLowerCase()] ?? 'application/octet-stream';
       const immutable = /[\\/]assets[\\/][^\\/]+-[A-Za-z0-9_-]{6,}\.[a-z0-9]+$/.test(found.file);
       const body = await readFile(found.file);
+      // アプリのページを開いた回数（人気ランキング用）
+      if (usage && principal && req.method === 'GET' && found.file.endsWith('index.html')) {
+        usage.record(appPathOf(path), principal.userId);
+      }
       return send(
         res,
         200,

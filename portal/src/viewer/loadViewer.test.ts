@@ -11,6 +11,7 @@ describe('loadViewerFromSwa', () => {
     );
     expect(state).toEqual({
       mode: 'swa',
+      host: 'swa',
       viewer: { id: 'u1', displayName: 'taro@example.com', roles: ['authenticated', 'general_affairs'], source: 'swa' },
     });
   });
@@ -31,6 +32,7 @@ describe('loadViewerFromSwa', () => {
     );
     expect(state).toEqual({
       mode: 'swa',
+      host: 'appservice',
       viewer: { id: 'oid-1', displayName: 'taro@example.com', roles: ['authenticated', 'cp_contract'], source: 'swa' },
     });
   });

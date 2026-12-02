@@ -7,6 +7,7 @@ import { toSwaConfig } from '../tools/manifests.mjs';
 import { createHandler } from './app.mjs';
 import { principalFromEasyAuth } from './principal.mjs';
 import { matches } from './routes.mjs';
+import { createUsageStore } from './usage.mjs';
 
 const manifest = (access) => ({ name: 'x', description: 'x', category: '管理', owner: 'x', status: 'available', access });
 const apps = [
@@ -57,6 +58,7 @@ describe('Web サーバー', () => {
   let base = '';
   let server;
   const calls = [];
+  const usage = createUsageStore();
 
   beforeAll(async () => {
     const dist = mkdtempSync(join(tmpdir(), 'dist-'));
@@ -65,11 +67,14 @@ describe('Web サーバー', () => {
     writeFileSync(join(dist, '404.html'), '<h1>404</h1>');
     mkdirSync(join(dist, 'cp', 'contract'), { recursive: true });
     writeFileSync(join(dist, 'cp', 'contract', 'index.html'), '<h1>contract</h1>');
+    mkdirSync(join(dist, 'cp', 'hpwatcher'), { recursive: true });
+    writeFileSync(join(dist, 'cp', 'hpwatcher', 'index.html'), '<h1>hpwatcher</h1>');
     writeFileSync(join(dist, 'secret.txt'), 'x');
     const handler = createHandler({
       distDir: dist,
       config,
       trustPrincipal: true,
+      usage,
       api: {
         tasukuriExtract: async () => ({ status: 200, jsonBody: { tasks: [] } }),
         read: async ({ appId, url }) => ({ status: 200, jsonBody: { appId, url } }),
@@ -137,5 +142,31 @@ describe('Web サーバー', () => {
   it('読み取り API に appId と URL を渡す', async () => {
     const r = await get(`/api/read/cp-hpwatcher?url=${encodeURIComponent('https://www.midac.jp/news/')}`, easyAuth());
     expect(await r.json()).toEqual({ appId: 'cp-hpwatcher', url: 'https://www.midac.jp/news/' });
+  });
+
+  it('アプリを開いた回数を数え、ランキングはその人が使えるアプリだけ返す', async () => {
+    const other = (roles = []) => easyAuth(roles, { 'x-ms-client-principal-id': 'oid-2' });
+    await get('/cp/hpwatcher/', easyAuth());
+    await get('/cp/hpwatcher/', easyAuth()); // 同じ人・同じ日は 1 回
+    await get('/cp/hpwatcher/', other());
+    await get('/cp/hpwatcher/', other());
+    await get('/cp/contract/', other(['cp_contract']));
+    await get('/cp/contract/', easyAuth()); // 403 は数えない
+    await get('/', easyAuth()); // ポータルは数えない
+    await get('/cp/hpwatcher/'); // 未ログインは数えない
+
+    const all = await (await get('/api/usage/ranking', easyAuth(['cp_contract']))).json();
+    expect(all).toEqual({
+      available: true,
+      days: 30,
+      // contract は前のテストで oid-1 も開いている。同じ回数なら パスの順
+      items: [
+        { path: '/cp/contract/', count: 2 },
+        { path: '/cp/hpwatcher/', count: 2 },
+      ],
+    });
+    const limited = await (await get('/api/usage/ranking', easyAuth())).json();
+    expect(limited.items).toEqual([{ path: '/cp/hpwatcher/', count: 2 }]);
+    expect((await get('/api/usage/ranking')).status).toBe(401);
   });
 });
