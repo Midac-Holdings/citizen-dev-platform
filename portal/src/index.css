@@ -246,11 +246,10 @@ button, input { font: inherit; }
 /* 人気ランキング */
 .chip--ranking {
   display: inline-flex; align-items: center; gap: 6px;
-  border-color: color-mix(in srgb, var(--orange) 45%, var(--line));
-  color: #b4490f; background: #fff7f1;
+  border-color: var(--line); color: var(--brand-900); background: #fff;
 }
-.chip--ranking:hover { border-color: var(--orange); }
-.chip--ranking.is-open { background: linear-gradient(135deg, #ff8a3d, var(--orange)); border-color: var(--orange); color: #fff; }
+.chip--ranking:hover { border-color: var(--brand-700); }
+.chip--ranking.is-open { background: var(--brand-900); border-color: var(--brand-900); color: #fff; }
 .chip__caret { font-size: 0.75em; transition: transform 0.15s ease; }
 .chip--ranking.is-open .chip__caret { transform: rotate(180deg); }
 .ranking { animation: ranking-in 0.18s ease-out; }
