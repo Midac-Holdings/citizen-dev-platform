@@ -243,6 +243,52 @@ button, input { font: inherit; }
   .brand-bar__name { font-size: 0.85rem; }
 }
 
+/* 人気ランキング */
+.ranking {
+  margin-top: 20px;
+  background: var(--card); border: 1px solid var(--line); border-radius: var(--radius);
+  padding: 18px 20px 14px; box-shadow: var(--shadow-sm);
+}
+.ranking__head { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 4px 12px; margin-bottom: 8px; }
+.ranking__title { margin: 0; font-size: 1.05rem; color: var(--brand-900); }
+.ranking__note { margin: 0; color: var(--muted); font-size: 0.8rem; }
+.ranking__list { list-style: none; margin: 0; padding: 0; display: grid; }
+.ranking__item + .ranking__item { border-top: 1px solid var(--line); }
+.ranking__row {
+  display: grid; grid-template-columns: 32px 40px 1fr auto; align-items: center; gap: 12px;
+  padding: 10px 6px; border-radius: 10px; color: inherit; text-decoration: none;
+}
+a.ranking__row:hover { background: var(--brand-50); }
+a.ranking__row:focus-visible { outline: 3px solid var(--brand-500); outline-offset: 1px; }
+.ranking__rank {
+  display: grid; place-items: center; width: 28px; height: 28px; border-radius: 50%;
+  font-weight: 800; font-size: 0.9rem; color: var(--muted); background: var(--brand-50);
+}
+.ranking__rank--1 { color: #6b4a00; background: linear-gradient(145deg, #ffe08a, #f4b400); box-shadow: 0 2px 6px rgba(244, 180, 0, 0.45); }
+.ranking__rank--2 { color: #3d4554; background: linear-gradient(145deg, #eef1f6, #b9c1cf); box-shadow: 0 2px 6px rgba(120, 132, 150, 0.4); }
+.ranking__rank--3 { color: #5a2d0c; background: linear-gradient(145deg, #f6c69b, #cd7f32); box-shadow: 0 2px 6px rgba(205, 127, 50, 0.4); }
+.ranking__icon {
+  display: grid; place-items: center; width: 40px; height: 40px; border-radius: 12px;
+  background: linear-gradient(145deg, var(--icon-from), var(--icon-to));
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.45), 0 4px 10px -3px color-mix(in srgb, var(--icon-to) 70%, transparent);
+}
+.ranking__icon .app-card__glyph { font-size: 1.25rem; }
+.ranking__main { display: grid; gap: 6px; min-width: 0; }
+.ranking__name { font-weight: 700; font-size: 0.95rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ranking__bar {
+  display: block; height: 6px; width: var(--bar); border-radius: 999px;
+  background: linear-gradient(90deg, var(--icon-from), var(--icon-to));
+  opacity: 0.85;
+}
+.ranking__count { font-weight: 800; font-size: 1.05rem; color: var(--brand-900); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.ranking__count small { font-size: 0.72rem; font-weight: 700; color: var(--muted); margin-left: 2px; }
+.ranking__hint { margin: 8px 0 0; color: var(--muted); font-size: 0.75rem; }
+@media (max-width: 480px) {
+  .ranking { padding: 14px 12px 10px; }
+  .ranking__row { grid-template-columns: 28px 36px 1fr auto; gap: 10px; padding: 8px 2px; }
+  .ranking__icon { width: 36px; height: 36px; }
+}
+
 @media (prefers-reduced-motion: reduce) {
   .app-card, .app-card__icon, .create-button, .button__arrow { transition: none; }
   .app-card:hover, .app-card:focus-within, .app-card:hover .app-card__icon { transform: none; }

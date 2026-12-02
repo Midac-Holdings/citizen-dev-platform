@@ -1,7 +1,8 @@
 import type { Viewer } from './types';
 
 export type ViewerState =
-  | { mode: 'swa'; viewer: Viewer }
+  /** host: どこで動いているか（App Service の /.auth/me は配列で返る）。人気ランキングは App Service だけ */
+  | { mode: 'swa'; viewer: Viewer; host?: 'swa' | 'appservice' }
   | { mode: 'demo' }
   | { mode: 'error'; message: string };
 
@@ -45,6 +46,7 @@ export async function loadViewerFromSwa(fetchFn: typeof fetch = fetch): Promise<
     if (!clientPrincipal) return { mode: 'error', message: 'ログインしていません。ページを再読み込みしてください。' };
     return {
       mode: 'swa',
+      host: Array.isArray(data) ? 'appservice' : 'swa',
       viewer: {
         id: clientPrincipal.userId,
         displayName: clientPrincipal.userDetails,

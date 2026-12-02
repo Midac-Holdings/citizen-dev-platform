@@ -10,6 +10,7 @@ import { handleExtract } from '../api/src/lib/taskuri.js';
 import { handleRead } from '../api/src/lib/readProxy.js';
 import { handleAiExtract } from '../api/src/lib/aiExtract.js';
 import { createHandler } from './app.mjs';
+import { createUsageStore } from './usage.mjs';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 const readJson = (p, fallback) => {
@@ -33,7 +34,19 @@ const log = (m) => console.log(m);
 const trustPrincipal = String(process.env.WEBSITE_AUTH_ENABLED).toLowerCase() === 'true';
 if (!trustPrincipal) console.warn('App Service の認証が無効です。全員を未ログインとして扱います（ログインが必要なページは開けません）');
 
+// アプリの利用回数（人気ランキング）。App Service では永続ディスク（/home）に保存する（公開しても消えない）
+// USAGE_FILE で保存先を変えられる。App Service 以外（ローカル）ではメモリだけ
+const usageFile = process.env.USAGE_FILE || (process.env.WEBSITE_SITE_NAME ? '/home/data/citizen-portal/usage.json' : null);
+const usage = createUsageStore({ file: usageFile, log });
+for (const sig of ['SIGTERM', 'SIGINT']) {
+  process.on(sig, () => {
+    usage.flush();
+    process.exit(0);
+  });
+}
+
 const handler = createHandler({
+  usage,
   distDir: join(root, 'dist'),
   config,
   trustPrincipal,

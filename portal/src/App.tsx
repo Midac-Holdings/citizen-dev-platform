@@ -9,17 +9,24 @@ import { ViewerSwitcher } from './components/ViewerSwitcher';
 import { SearchControls } from './components/SearchControls';
 import { AppCard } from './components/AppCard';
 import { BrandBar } from './components/BrandBar';
+import { RankingSection } from './components/RankingSection';
+import type { Ranking } from './ranking/loadRanking';
 
 interface Props {
   apps?: readonly AppEntry[];
   loadViewer: () => Promise<ViewerState>;
+  /** 人気ランキング（利用回数）。数える仕組みがない環境では null */
+  loadRanking?: () => Promise<Ranking | null>;
 }
 
-export default function App({ apps = portalApps, loadViewer }: Props) {
+const noRanking = () => Promise.resolve(null);
+
+export default function App({ apps = portalApps, loadViewer, loadRanking = noRanking }: Props) {
   const [state, setState] = useState<ViewerState | null>(null);
   const [demoViewerId, setDemoViewerId] = useState(demoViewers[0].id);
   const [query, setQuery] = useState('');
   const [category, setCategory] = useState<CategoryFilter>('all');
+  const [ranking, setRanking] = useState<Ranking | null>(null);
 
   useEffect(() => {
     let alive = true;
@@ -28,6 +35,17 @@ export default function App({ apps = portalApps, loadViewer }: Props) {
       alive = false;
     };
   }, [loadViewer]);
+
+  // 人気ランキングは、利用回数を数えている App Service（本番・プレビュー2）とローカルのデモだけ
+  const rankingAvailable = state?.mode === 'demo' || (state?.mode === 'swa' && state.host === 'appservice');
+  useEffect(() => {
+    if (!rankingAvailable) return;
+    let alive = true;
+    loadRanking().then((r) => alive && setRanking(r));
+    return () => {
+      alive = false;
+    };
+  }, [loadRanking, rankingAvailable]);
 
   const viewer =
     state?.mode === 'swa'
@@ -86,6 +104,14 @@ export default function App({ apps = portalApps, loadViewer }: Props) {
               category={activeCategory}
               onCategoryChange={setCategory}
             />
+            {ranking && (
+              <RankingSection
+                ranking={ranking}
+                apps={visibleApps}
+                colorIndex={colorIndex}
+                demo={state?.mode === 'demo'}
+              />
+            )}
             <p className="result-count" aria-live="polite">
               {viewer.displayName}として表示中：{shownApps.length}件
             </p>
