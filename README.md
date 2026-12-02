@@ -4,17 +4,22 @@
 **GitHub でプルリクエスト → 自動チェック → AI担当が承認 → 自動で公開**する流れを試すリポジトリです。
 
 ```
-市民：ポータルの「＋ アプリを作る」で申請内容（①〜⑤）を入力 → 依頼文を Claude Code に貼る
+市民：ポータルの「＋ アプリを作る」で申請書（①〜⑤）を入力 → 依頼文をコピーして Claude Code に貼る
                                     │
-市民：Claude Code でアプリを作る ─▶ 下書き（Draft）PR を出す（申請内容は記入済み）
-                                    │
-                                    ▼
-                     自動チェック（下の「自動チェック」の①〜⑦）
+Claude Code：アプリを作る ─▶ 裏で下書き（Draft）PR を出す（申請内容は記入済み。AI担当への申請にはならない）
                                     │
                                     ▼
-                     プレビュー1に公開（静的 Web アプリ。PR にURLがコメントされる・push のたびに更新）
+                     自動チェック（下の「自動チェック」の①〜⑦）→ プレビュー1に公開
                                     │
-市民と部内の人：プレビュー1を見ながら修正・部内テスト ─▶ PR に「部内テスト」欄を記入 → Ready for review（提出）
+Claude Code：「部内テスト用の URL ができました」と市民に URL を伝える
+                                    │
+市民と部内の人：プレビュー1で試す ─▶ 直したい点を Claude Code にチャット ─▶「変更しました。同じ URL で確認できます」（繰り返し）
+                                    │
+市民：「テスト確定。これでいいです」とチャット
+                                    │
+Claude Code：PR の「部内テスト」欄を記入し、PR の URL を伝える
+                                    │
+市民：PR を開き「Ready for review」を押す（＝申請。ここで初めて AI担当にレビュー依頼の通知・メールが届く）
                                     │（記入がないと自動チェックが失敗し、先に進めない）
                                     ▼
 AI担当：プレビュー2（検証用 App Service）に公開 ─▶ 申請内容と相違ないか確認 → Approve（承認）→ Merge
@@ -22,6 +27,9 @@ AI担当：プレビュー2（検証用 App Service）に公開 ─▶ 申請内
                                     ▼
                      本番に自動公開 → ポータルにカードが出る → AI担当が本番を確認
 ```
+
+AI担当へのメール：GitHub の「Settings → Notifications」で、レビュー依頼（Participating）の **Email** を ON にしておく。
+下書きの間の PR 作成やコメントで通知が来ないよう、このリポジトリの Watch は「Participating and @mentions」にしておく。
 
 - 公開先：https://lively-moss-0403f1500.6.azurestaticapps.net （Azure Static Web Apps「citizen-app-platform」、Free プラン）
 - リポジトリ：https://github.com/Midac-Holdings/citizen-dev-platform
