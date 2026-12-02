@@ -8,6 +8,7 @@ import { DemoNotice } from './components/DemoNotice';
 import { ViewerSwitcher } from './components/ViewerSwitcher';
 import { SearchControls } from './components/SearchControls';
 import { AppCard } from './components/AppCard';
+import { BrandBar } from './components/BrandBar';
 
 interface Props {
   apps?: readonly AppEntry[];
@@ -39,27 +40,31 @@ export default function App({ apps = portalApps, loadViewer }: Props) {
   const categories = APP_CATEGORIES.filter((c) => visibleApps.some((app) => app.category === c));
   // 利用者を切り替えて選択中カテゴリが無くなった場合は「すべて」に戻す
   const activeCategory = category !== 'all' && !categories.includes(category) ? 'all' : category;
+  // アイコン色は全アプリでの並び順で決める（絞り込んでも色が変わらない）
+  const colorIndex = useMemo(() => new Map(apps.map((app, i) => [app.id, i])), [apps]);
   const shownApps = filterApps(visibleApps, { query, category: activeCategory });
 
   return (
     <div className="page">
       {state && state.mode !== 'error' && <DemoNotice mode={state.mode} />}
+      <BrandBar>
+        {state?.mode === 'swa' && (
+          <p className="signed-in">
+            <span className="signed-in__name">ログイン中：<strong>{state.viewer.displayName}</strong></span>
+            {state.viewer.roles.includes('portal_admin') && (
+              <a className="admin-link" href="/admin/">管理画面</a>
+            )}
+            <a className="signed-in__logout" href="/.auth/logout">ログアウト</a>
+          </p>
+        )}
+      </BrandBar>
       <header className="hero">
         <div className="hero__inner">
-          <p className="hero__eyebrow">Midac Holdings</p>
+          <p className="hero__eyebrow">Midac Holdings · Citizen Apps</p>
           <h1 className="hero__title">Midac市民アプリポータル</h1>
           <p className="hero__lead">社内のアプリをまとめて探せる入口です。</p>
           {state?.mode === 'demo' && (
             <ViewerSwitcher viewers={demoViewers} currentId={demoViewerId} onChange={setDemoViewerId} />
-          )}
-          {state?.mode === 'swa' && (
-            <p className="signed-in">
-              ログイン中：<strong>{state.viewer.displayName}</strong>
-              <a className="signed-in__logout" href="/.auth/logout">ログアウト</a>
-              {state.viewer.roles.includes('portal_admin') && (
-                <a className="admin-link" href="/admin/">管理画面</a>
-              )}
-            </p>
           )}
           <div className="hero__actions">
             <a className="create-button" href="/create/">＋ アプリを作る</a>
@@ -88,7 +93,7 @@ export default function App({ apps = portalApps, loadViewer }: Props) {
               <ul className="app-grid" aria-label="アプリ一覧">
                 {shownApps.map((app) => (
                   <li key={app.id}>
-                    <AppCard app={app} />
+                    <AppCard app={app} colorIndex={colorIndex.get(app.id) ?? 0} />
                   </li>
                 ))}
               </ul>
