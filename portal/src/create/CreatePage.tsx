@@ -1,5 +1,6 @@
 import { useState, type FormEvent } from 'react';
 import { ACCESS_OPTIONS, EMPTY, buildRequest, validate, type AccessOption, type Requirements } from './requirements';
+import { BrandBar } from '../components/BrandBar';
 
 const LINKS = {
   claudeCode: 'https://claude.ai/code',
@@ -70,6 +71,7 @@ export default function CreatePage() {
 
   return (
     <div className="page">
+      <BrandBar />
       <header className="hero">
         <div className="hero__inner">
           <a className="hero__back" href="/">← アプリ一覧に戻る</a>

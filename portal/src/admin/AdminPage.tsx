@@ -1,5 +1,6 @@
 import generated from '../generated/admin-apps.json';
 import { STATUS_LABEL, csvFileName, toCsv, totalHours, type AdminApp } from './csv';
+import { BrandBar } from '../components/BrandBar';
 
 const allApps = generated as AdminApp[];
 
@@ -19,6 +20,7 @@ export default function AdminPage({ apps = allApps, onDownload = download }: { a
   const missing = apps.filter((a) => !a.request).length;
   return (
     <div className="page">
+      <BrandBar />
       <header className="hero">
         <div className="hero__inner">
           <a className="hero__back" href="/">← アプリ一覧に戻る</a>
