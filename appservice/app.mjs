@@ -77,7 +77,7 @@ async function resolveFile(distDir, path) {
  * api: { tasukuriExtract, read, aiExtract, prInfo, prSubmit }（api/src/lib の処理。テストでは差し替える）
  * usage: アプリの利用回数（usage.mjs の createUsageStore）。なければ数えない
  */
-export function createHandler({ distDir, config, api, trustPrincipal, usage = null, log = () => {} }) {
+export function createHandler({ distDir, config, api, trustPrincipal, roleMembers = null, usage = null, log = () => {} }) {
   const root = normalize(distDir);
 
   async function sendPage(res, status, page, headers) {
@@ -133,7 +133,7 @@ export function createHandler({ distDir, config, api, trustPrincipal, usage = nu
   return async function handler(req, res) {
     const url = new URL(req.url ?? '/', 'http://localhost');
     const path = url.pathname;
-    const principal = principalFromEasyAuth(req.headers, { trust: trustPrincipal });
+    const principal = principalFromEasyAuth(req.headers, { trust: trustPrincipal, roleMembers });
     const isApi = path.startsWith('/api/');
     const decision = authorize(config, path, principal);
     const headers = decision.headers;

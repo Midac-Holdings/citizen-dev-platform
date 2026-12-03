@@ -34,6 +34,20 @@ Entra ID →「アプリの登録」→ 2 で作ったアプリ →「アプリ 
 Entra ID →「エンタープライズ アプリケーション」→ 同じアプリ →「ユーザーとグループ」→「割り当ての追加」
 で、人（またはグループ）とロールを割り当てる。割り当てがない社員も、全社員向けのアプリは使える。
 
+### 部署限定のアプリ（メールアドレスでロールを付ける・P1 不要）
+Entra のグループをロールに割り当てるには Entra ID P1 が必要なため、部署ごとのロールは **環境変数 `ROLE_MEMBERS`** で付けられる。
+- 「設定」→「環境変数」→ 名前 `ROLE_MEMBERS`、値は「ロール=メールアドレス,メールアドレス」を「;」で区切って並べる
+  - 例：`hr_members=yamada@midac.jp,sato@midac.jp; ga_members=suzuki@midac.jp`
+  - メールアドレスは **サインインに使うアドレス**（UPN。例：j.nomoto@midac.jp）。大文字・小文字は区別しない
+  - ロール名は半角英小文字・数字・_（`authenticated` などの予約語は不可）
+- 人事部だけのアプリは、`app.manifest.json` を `"access": ["hr_members"]` にする（人事部のアプリはすべて同じロール）
+- 人の追加・削除は、この値を書き換えて「適用」するだけ（再公開は不要。App Service が自動で再起動する）
+- Entra のアプリ ロール（上）と合わせて使える。書き方の誤りは App Service のログに「ROLE_MEMBERS：…」と出る
+- **メールアドレスをリポジトリ（公開）に書かない**ため、一覧はこの環境変数にだけ置く
+- 検証用（stg）の App Service にも、確認に必要な人の分を同じ形で入れる
+- 部内テスト用の静的 Web アプリ（プレビュー1）は別の仕組み。部署限定アプリを部内テストする人には、
+  Static Web Apps の「ロール管理」の招待で同じロール（例：`hr_members`）も付ける
+
 ## 4. 環境変数
 「設定」→「環境変数」に、SWA と同じ AI の設定を入れる
 `AZURE_OPENAI_ENDPOINT` / `AZURE_OPENAI_API_KEY` / `AZURE_OPENAI_DEPLOYMENT`（あれば `AZURE_OPENAI_REASONING_EFFORT`）

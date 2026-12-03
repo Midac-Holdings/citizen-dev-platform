@@ -5,7 +5,7 @@ import { join } from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { toSwaConfig } from '../tools/manifests.mjs';
 import { createHandler } from './app.mjs';
-import { principalFromEasyAuth } from './principal.mjs';
+import { parseRoleMembers, principalFromEasyAuth } from './principal.mjs';
 import { matches } from './routes.mjs';
 import { createUsageStore } from './usage.mjs';
 
@@ -36,6 +36,28 @@ describe('ログイン情報の変換（Easy Auth → Static Web Apps の形）'
   it('アプリ ロールを userRoles にする', () => {
     const p = principalFromEasyAuth(easyAuth(['cp_contract', 'Bad Role']), { trust: true });
     expect(p).toEqual({ identityProvider: 'aad', userId: 'oid-1', userDetails: 'taro@midac.example', userRoles: ['anonymous', 'authenticated', 'cp_contract'] });
+  });
+
+  it('ROLE_MEMBERS のメールアドレス（大文字・小文字は区別しない）に、ロールを付ける', () => {
+    const { members } = parseRoleMembers('hr_members=Taro@Midac.example, hanako@midac.example; ga_members=taro@midac.example');
+    const p = principalFromEasyAuth(easyAuth(['cp_contract']), { trust: true, roleMembers: members });
+    expect(p.userRoles).toEqual(['anonymous', 'authenticated', 'cp_contract', 'hr_members', 'ga_members']);
+    const jiro = {
+      'x-ms-client-principal': Buffer.from(
+        JSON.stringify({ claims: [{ typ: 'oid', val: 'oid-2' }, { typ: 'preferred_username', val: 'jiro@midac.example' }] }),
+      ).toString('base64'),
+    };
+    const other = principalFromEasyAuth(jiro, { trust: true, roleMembers: members });
+    expect(other.userRoles).toEqual(['anonymous', 'authenticated']);
+    // 認証が無効なときは、メールアドレスでも付けない
+    expect(principalFromEasyAuth(easyAuth(), { trust: false, roleMembers: members })).toBeNull();
+  });
+
+  it('ROLE_MEMBERS の書き方：改行・全角の区切りも読み、誤りは知らせる', () => {
+    const { members, errors } = parseRoleMembers('hr_members＝a@x.jp、b@x.jp\nhr_members=a@x.jp\nBad Role=c@x.jp\nauthenticated=d@x.jp\nga_members=not-mail');
+    expect(Object.fromEntries(members)).toEqual({ 'a@x.jp': ['hr_members'], 'b@x.jp': ['hr_members'] });
+    expect(errors).toHaveLength(3);
+    expect(parseRoleMembers('').members.size).toBe(0);
   });
 
   it('認証が無効なとき（偽装できるとき）は信用しない', () => {

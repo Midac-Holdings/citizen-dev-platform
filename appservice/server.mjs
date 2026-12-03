@@ -2,6 +2,7 @@
 // 環境変数（App Service の「環境変数」に設定する。鍵はコードに書かない）：
 //   AZURE_OPENAI_ENDPOINT / AZURE_OPENAI_API_KEY / AZURE_OPENAI_DEPLOYMENT（タスクリ・AI 読み取り）
 //   GITHUB_APP_ID / GITHUB_APP_PRIVATE_KEY（ポータルの申請フォーム。PR を Ready for review にする GitHub App）
+//   ROLE_MEMBERS（任意。メールアドレスでロールを付ける。例：hr_members=yamada@midac.jp,sato@midac.jp; ga_members=suzuki@midac.jp）
 //   WEBSITE_AUTH_ENABLED（App Service が認証を有効にすると自動で付く。True のときだけログイン情報を信用する）
 import { readFileSync } from 'node:fs';
 import { createServer } from 'node:http';
@@ -12,6 +13,7 @@ import { handleRead } from '../api/src/lib/readProxy.js';
 import { handleAiExtract } from '../api/src/lib/aiExtract.js';
 import { handlePrInfo, handlePrSubmit } from '../api/src/lib/prSubmit.js';
 import { createHandler } from './app.mjs';
+import { parseRoleMembers } from './principal.mjs';
 import { createUsageStore } from './usage.mjs';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
@@ -47,7 +49,13 @@ for (const sig of ['SIGTERM', 'SIGINT']) {
   });
 }
 
+// メールアドレスで付けるロール（環境変数 ROLE_MEMBERS）。記録にはメールアドレスを出さず、件数と書き方の誤りだけを出す
+const { members: roleMembers, errors: roleErrors } = parseRoleMembers(process.env.ROLE_MEMBERS);
+for (const e of roleErrors) console.warn(`ROLE_MEMBERS：${e}`);
+if (roleMembers.size) console.log(`ROLE_MEMBERS：${roleMembers.size}人にロールを付けます`);
+
 const handler = createHandler({
+  roleMembers,
   usage,
   distDir: join(root, 'dist'),
   config,
