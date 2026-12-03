@@ -74,7 +74,7 @@ async function resolveFile(distDir, path) {
 
 /**
  * リクエストを処理する関数を作る。
- * api: { tasukuriExtract, read, aiExtract }（api/src/lib の処理。テストでは差し替える）
+ * api: { tasukuriExtract, read, aiExtract, prInfo, prSubmit }（api/src/lib の処理。テストでは差し替える）
  * usage: アプリの利用回数（usage.mjs の createUsageStore）。なければ数えない
  */
 export function createHandler({ distDir, config, api, trustPrincipal, usage = null, log = () => {} }) {
@@ -122,6 +122,10 @@ export function createHandler({ distDir, config, api, trustPrincipal, usage = nu
     }
     if (req.method === 'POST' && (m = url.pathname.match(/^\/api\/ai\/([a-z0-9-]+)\/extract$/))) {
       return reply(await api.aiExtract({ appId: m[1], principalHeader, body: await jsonBody() }));
+    }
+    if ((m = url.pathname.match(/^\/api\/pr-submit\/([^/]+)$/)) && api.prInfo && api.prSubmit) {
+      if (req.method === 'GET') return reply(await api.prInfo({ prNumber: m[1], principalHeader }));
+      if (req.method === 'POST') return reply(await api.prSubmit({ prNumber: m[1], principalHeader, body: await jsonBody() }));
     }
     return sendJson(res, 404, headers, { error: '見つかりません' });
   }

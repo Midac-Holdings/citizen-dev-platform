@@ -321,6 +321,9 @@ a.ranking__row:focus-visible { outline: 3px solid var(--brand-500); outline-offs
 .create-card fieldset { border: 0; padding: 0; margin: 0; display: grid; gap: 8px; }
 .create-card legend { font-weight: 700; font-size: 0.92rem; margin-bottom: 4px; }
 .radios { display: flex; flex-wrap: wrap; gap: 8px 16px; }
+.create-card label.check { display: flex; align-items: flex-start; gap: 8px; font-weight: 600; }
+.create-card label.check input { width: auto; margin-top: 3px; }
+.create-card input[readonly], .create-card textarea[readonly] { background: var(--brand-100, #eef2fb); }
 .create-card .radio { display: inline-flex; align-items: center; gap: 6px; font-weight: 600; }
 .two { display: grid; gap: 10px; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); }
 .field-error { margin: -4px 0 0; color: #c0392b; font-weight: 700; font-size: 0.88rem; }

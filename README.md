@@ -17,9 +17,10 @@ Claude Code：「部内テスト用の URL ができました」と市民に URL
                                     │
 市民：「テスト確定。これでいいです」とチャット
                                     │
-Claude Code：PR の「部内テスト」欄を記入し、PR の URL を伝える
+Claude Code：ポータルの申請フォームの URL（/submit/?pr=<PR番号>）を伝える
                                     │
-市民：PR を開き「Ready for review」を押す（＝申請。ここで初めて AI担当にレビュー依頼の通知・メールが届く）
+市民：申請フォームで部内テストの結果を書き「AI担当に申請する」を押す
+      （＝申請。GitHub App が部内テスト欄を記入して Ready for review にする。ここで初めて AI担当にレビュー依頼の通知・メールが届く）
                                     │（記入がないと自動チェックが失敗し、先に進めない）
                                     ▼
 AI担当：プレビュー2（検証用 App Service）に公開 ─▶ 申請内容と相違ないか確認 → Approve（承認）→ Merge
@@ -173,6 +174,28 @@ npm run build                        # dist/ に1つのサイトとしてまと�
    - ✅ Do not allow bypassing the above settings
 3. 市民役の GitHub アカウントを「Settings → Collaborators」で招待する
    （自分の PR は自分で承認できないため、市民役と AI担当役は別アカウントが必要）
+
+### 申請フォーム（GitHub App）
+市民開発者がポータルの申請フォーム（`/submit/?pr=<PR番号>`）から申請すると、API（`/api/pr-submit/<PR番号>`）が
+GitHub App の権限で PR 本文の「部内テスト」「申請者の確認」欄を記入し、下書きを解除（Ready for review）します。
+App が操作するので、AI担当（CODEOWNERS）には通常どおりレビュー依頼の通知・メールが届きます。
+ただし GitHub の制限で、GitHub App からは下書きを解除できない（Resource not accessible by integration）ため、その場合は
+App が CODEOWNERS に**レビュー依頼**を出し、PR にその旨のコメントを残します（PR は下書きのまま）。
+AI担当は、内容を確認したら PR の下の「**Ready for review**」を押してから承認・マージします（押すと「部内テストの申告」などの自動チェックが動く）。
+1. GitHub の組織「Midac-Holdings」→「Settings → Developer settings → GitHub Apps → New GitHub App」
+   - 名前：例 `midac-citizen-submit`／Homepage URL：ポータルの URL／Webhook：**Active のチェックを外す**
+   - Repository permissions：**Pull requests：Read and write**、**Contents：Read-only**（CODEOWNERS を読むため）。Metadata：Read-only は自動。ほかは No access
+   - Where can this GitHub App be installed?：Only on this account
+2. 作成後、「Generate a private key」で秘密鍵（.pem）をダウンロードし、App ID を控える
+3. 「Install App」→ Midac-Holdings →「Only select repositories」で `citizen-dev-platform` だけを選ぶ
+4. Static Web Apps（と App Service）の「環境変数」に設定する（コードやリポジトリには書かない）：
+   - `GITHUB_APP_ID`：App ID
+   - `GITHUB_APP_PRIVATE_KEY`：.pem ファイルの中身（`-----BEGIN` から `-----END …-----` まで全体。貼ったときに改行が空白に変わっても読める）
+   - うまくいかないときは、申請フォームに「管理者向け：…」として原因（鍵を読めない／App の取り違え／未インストール／権限不足）が出る
+5. ダウンロードした .pem は、設定後に PC から削除する
+
+申請フォームを開けるのはログインした人（静的 Web アプリではテスト担当）だけです。誰が申請したかは PR（公開）には書かず、
+API の記録（Functions / App Service のログ）にだけ残します。申請できるのは、1つのアプリのフォルダだけを変更した下書きの PR だけです。
 
 ### GitHub のセキュリティ機能（公開リポジトリなら無料）
 「Settings → Code security」で次を有効にする。
