@@ -65,27 +65,60 @@ describe('App', () => {
 
   it('会社を切り替えると、その会社の株価を読む（読んだ会社は覚えておく）', async () => {
     const f = fakeFetch(rows);
+    const q = (code: string) => (c: string) => c.includes(encodeURIComponent(`/quote/${code}/`));
     render(<App fetchFn={f} now={now} />);
     await load();
     await screen.findByText('終値の推移（1か月）');
-    expect(f.calls.every((c) => c.includes(encodeURIComponent('/quote/6564.T/')))).toBe(true);
-    const n = f.calls.length;
-    await userEvent.click(screen.getByRole('button', { name: '日経平均' }));
-    await screen.findByRole('heading', { name: /日経平均株価/ });
-    await screen.findByText('終値の推移（1か月）');
-    expect(f.calls.length).toBeGreaterThan(n);
-    expect(f.calls.slice(n).every((c) => c.includes(encodeURIComponent('/quote/998407.O/')))).toBe(true);
+    // 当社と、参考の日経平均を読む
+    expect(f.calls.some(q('6564.T'))).toBe(true);
+    expect(f.calls.some(q('998407.O'))).toBe(true);
+    await screen.findByText(/参考：日経平均/);
     for (const name of ['大栄環境', 'ダイセキ', 'TRE']) {
       await userEvent.click(screen.getByRole('button', { name }));
       expect(await screen.findByText('日々の終値（1か月）')).toBeInTheDocument();
     }
-    expect(f.calls.some((c) => c.includes(encodeURIComponent('/quote/9336.T/')))).toBe(true);
-    expect(f.calls.some((c) => c.includes(encodeURIComponent('/quote/9793.T/')))).toBe(true);
-    expect(f.calls.some((c) => c.includes(encodeURIComponent('/quote/9247.T/')))).toBe(true);
+    expect(f.calls.some(q('9336.T'))).toBe(true);
+    expect(f.calls.some(q('9793.T'))).toBe(true);
+    expect(f.calls.some(q('9247.T'))).toBe(true);
     const m = f.calls.length;
+    await userEvent.click(screen.getByRole('button', { name: '日経平均' }));
+    await screen.findByRole('heading', { name: /日経平均株価/ });
     await userEvent.click(screen.getByRole('button', { name: /ミダック/ }));
     await screen.findByText('日々の終値（1か月）');
     expect(f.calls.length).toBe(m); // 読み込み済みなので読み直さない
+  });
+
+  it('「くらべる」で、すべての会社と日経平均（参考）を重ねる', async () => {
+    const f = fakeFetch(rows);
+    render(<App fetchFn={f} now={now} />);
+    await userEvent.click(screen.getByRole('button', { name: 'くらべる' }));
+    expect(screen.getByRole('button', { name: 'すべて' })).toHaveAttribute('aria-pressed', 'true');
+    await load();
+    await screen.findByText('騰落率の比較（1か月）');
+    expect(screen.getByRole('img', { name: /騰落率の比較グラフ/ })).toBeInTheDocument();
+    const heads = within(screen.getByRole('table')).getAllByRole('columnheader').map((h) => h.textContent);
+    expect(heads).toEqual(['日付', 'ミダック', '大栄環境', 'ダイセキ', 'TRE', '日経平均']);
+    // 期間の最初の日は 0%
+    const r = tableRows();
+    expect(r).toHaveLength(22);
+    expect(within(r[r.length - 1]).getAllByText('±0.0%')).toHaveLength(5);
+  });
+
+  it('「くらべる」で会社をしぼる（日経平均は常に残る。1社は残す）', async () => {
+    render(<App fetchFn={fakeFetch(rows)} now={now} />);
+    await userEvent.click(screen.getByRole('button', { name: 'くらべる' }));
+    await load();
+    await screen.findByText('騰落率の比較（1か月）');
+    for (const name of ['ダイセキ', 'TRE']) await userEvent.click(screen.getByRole('button', { name }));
+    expect(screen.getByRole('button', { name: 'すべて' })).toHaveAttribute('aria-pressed', 'false');
+    let heads = within(screen.getByRole('table')).getAllByRole('columnheader').map((h) => h.textContent);
+    expect(heads).toEqual(['日付', 'ミダック', '大栄環境', '日経平均']);
+    await userEvent.click(screen.getByRole('button', { name: '大栄環境' }));
+    await userEvent.click(screen.getByRole('button', { name: 'ミダック' })); // 最後の1社は外せない
+    heads = within(screen.getByRole('table')).getAllByRole('columnheader').map((h) => h.textContent);
+    expect(heads).toEqual(['日付', 'ミダック', '日経平均']);
+    await userEvent.click(screen.getByRole('button', { name: 'すべて' }));
+    await screen.findByRole('columnheader', { name: 'TRE' });
   });
 
   it('読み取りに失敗したら、理由を表示する', async () => {

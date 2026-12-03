@@ -14,6 +14,9 @@ export const COMPANIES: Company[] = [
   { code: '998407.O', name: '日経平均株価', short: '日経平均', label: '指数' },
 ];
 
+/** 日経平均の番号 */
+export const NIKKEI = '998407.O';
+
 export const quoteUrl = (code: string) => `https://finance.yahoo.co.jp/quote/${code}`;
 export const historyUrl = (code: string) => `${quoteUrl(code)}/history`;
 export const READ_API = '/api/read/cp-wnw';

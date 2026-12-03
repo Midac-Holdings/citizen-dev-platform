@@ -58,3 +58,25 @@ a { color: var(--blue); }
 .companies button.on { background: var(--blue); color: #fff; }
 .companies small { font-weight: 600; font-size: 0.75rem; }
 .company { margin: 0; font-size: 1.05rem; display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px; }
+.modes { display: grid; grid-template-columns: 1fr 1fr; gap: 0; background: #e8f1fa; border-radius: 12px; padding: 4px; }
+.modes button { background: transparent; color: var(--blue); padding: 10px 4px; border-radius: 9px; }
+.modes button.on { background: #fff; color: var(--ink); box-shadow: 0 1px 4px rgba(20, 50, 90, 0.18); }
+.companies button.pick { display: inline-flex; align-items: center; justify-content: center; gap: 6px; background: #fff; color: var(--muted); border: 2px solid var(--line); }
+.companies button.pick.on { background: #fff; color: var(--ink); border-color: var(--blue); }
+.companies button.pick:not(.on) .swatch { opacity: 0.25; }
+.swatch { display: inline-block; width: 10px; height: 10px; border-radius: 50%; flex: none; }
+.legend { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; }
+.legend li { display: grid; grid-template-columns: 20px 1fr auto; column-gap: 8px; align-items: baseline; }
+.legend li > .muted { grid-column: 2 / 4; margin-top: -4px; }
+.lname { font-weight: 700; }
+.lname small { font-weight: 400; color: var(--muted); }
+.lval { font-weight: 700; font-variant-numeric: tabular-nums; }
+.key { display: inline-block; width: 18px; border-top: 3px solid; transform: translateY(-4px); }
+.key.ref { border-top-style: dashed; border-top-width: 2px; }
+.chart .sline { fill: none; stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; }
+.chart .sline.ref { stroke-dasharray: 5 4; stroke-width: 1.5; }
+.chart .zero { stroke: #9aa5b1; stroke-width: 1; }
+.chart .endlabel { fill: var(--ink); font-size: 11px; font-weight: 600; }
+.tiprow { display: flex; align-items: center; gap: 6px; color: var(--ink) !important; }
+.tiprow strong { margin-left: auto; padding-left: 8px; }
+.ref-note { margin: 0; padding: 8px 10px; background: #f3f6f9; border-radius: 8px; }

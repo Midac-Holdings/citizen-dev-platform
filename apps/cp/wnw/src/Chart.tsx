@@ -42,7 +42,7 @@ export default function Chart({ points }: { points: PricePoint[] }) {
     // 日付の目盛りは5つ程度に間引く
     const every = Math.max(1, Math.ceil(points.length / 4));
     const xLabels = points.map((p, i) => ({ i, d: p.date })).filter(({ i }) => i % every === 0 || i === points.length - 1);
-    if (xLabels.length >= 2 && xLabels[xLabels.length - 1].i - xLabels[xLabels.length - 2].i < every / 2) xLabels.splice(-2, 1);
+    if (xLabels.length >= 2 && xLabels[xLabels.length - 1].i - xLabels[xLabels.length - 2].i < every * 0.8) xLabels.splice(-2, 1);
     return { ticks, x, y, path, xLabels };
   }, [points]);
 
