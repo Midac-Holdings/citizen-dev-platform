@@ -6,7 +6,7 @@
 // App が操作するので、AI担当（CODEOWNERS）には通常どおりレビュー依頼の通知・メールが届く。
 // 環境変数（鍵はコードに書かない。Static Web Apps / App Service の「環境変数」に設定する）：
 //   GITHUB_APP_ID          GitHub App の App ID
-//   GITHUB_APP_PRIVATE_KEY GitHub App の秘密鍵（.pem の中身。改行は \n と書いてもよい）
+//   GITHUB_APP_PRIVATE_KEY GitHub App の秘密鍵（.pem の中身。改行が空白に変わったり消えたりしていても読める）
 //   GITHUB_REPOSITORY      対象のリポジトリ（省略時 Midac-Holdings/citizen-dev-platform）
 import { createSign } from 'node:crypto';
 import { readPrincipal } from './taskuri.js';
@@ -18,9 +18,21 @@ export const LIMITS = { deptRole: 100, checked: 500 };
 
 // ---- 設定と GitHub App の認証 ----
 
+/**
+ * 秘密鍵（PEM）を正しい形に整える。Azure の環境変数の欄は1行なので、貼ると改行が空白に変わったり消えたりする。
+ * 「-----BEGIN ...-----」と「-----END ...-----」の間の文字だけを取り出し、64文字ごとに改行し直す。
+ */
+export function normalizePem(value) {
+  const text = String(value ?? '').replace(/\\n/g, '\n').trim();
+  const m = text.match(/-----BEGIN ([A-Z ]+)-----([\s\S]*?)-----END \1-----/);
+  if (!m) return text;
+  const body = m[2].replace(/[^A-Za-z0-9+/=]/g, '');
+  return `-----BEGIN ${m[1]}-----\n${body.match(/.{1,64}/g)?.join('\n') ?? ''}\n-----END ${m[1]}-----\n`;
+}
+
 export function readGitHubConfig(env) {
   const appId = String(env.GITHUB_APP_ID ?? '').trim();
-  const privateKey = String(env.GITHUB_APP_PRIVATE_KEY ?? '').replace(/\\n/g, '\n').trim();
+  const privateKey = normalizePem(env.GITHUB_APP_PRIVATE_KEY);
   const repo = String(env.GITHUB_REPOSITORY ?? '').trim() || DEFAULT_REPO;
   const missing = [!appId && 'GITHUB_APP_ID', !privateKey && 'GITHUB_APP_PRIVATE_KEY'].filter(Boolean);
   return missing.length ? { missing } : { cfg: { appId, privateKey, repo } };
@@ -75,8 +87,17 @@ async function call(fetchFn, path, { token, method = 'GET', body } = {}) {
 async function installationToken(cfg, fetchFn, nowMs = Date.now()) {
   const key = `${cfg.appId}:${cfg.repo}`;
   if (tokenCache?.key === key && tokenCache.expiresAt - 5 * 60 * 1000 > nowMs) return tokenCache.token;
-  const jwt = createAppJwt(cfg.appId, cfg.privateKey, Math.floor(nowMs / 1000));
-  const inst = await call(fetchFn, `/repos/${cfg.repo}/installation`, { token: jwt });
+  let jwt;
+  try {
+    jwt = createAppJwt(cfg.appId, cfg.privateKey, Math.floor(nowMs / 1000));
+  } catch (e) {
+    throw Object.assign(new GitHubError('秘密鍵を読めません', 500, e.message), { reason: 'GITHUB_APP_PRIVATE_KEY を読めません（.pem の中身を BEGIN から END まで全部貼ってください）' });
+  }
+  const inst = await call(fetchFn, `/repos/${cfg.repo}/installation`, { token: jwt }).catch((e) => {
+    if (e.status === 401) e.reason = 'GitHub App の認証に失敗しました（GITHUB_APP_ID と秘密鍵が同じ App のものか確認してください）';
+    if (e.status === 404) e.reason = `GitHub App が ${cfg.repo} にインストールされていません`;
+    throw e;
+  });
   const t = await call(fetchFn, `/app/installations/${inst.id}/access_tokens`, { token: jwt, method: 'POST' });
   tokenCache = { key, token: t.token, expiresAt: Date.parse(t.expires_at) || nowMs + 50 * 60 * 1000 };
   return t.token;
@@ -233,8 +254,13 @@ function common({ principalHeader, prNumber, env }) {
 
 function failure(e, log, what) {
   log(`pr-submit ${what}: ${e.message} ${e.detail ?? ''}`);
-  if (e.status === 404) return { status: 404, jsonBody: { error: 'この番号の申請（PR）が見つかりません' } };
-  return { status: 502, jsonBody: { error: 'GitHub との連携に失敗しました。時間をおいてもう一度試すか、AI担当に連絡してください' } };
+  if (e.status === 404 && !e.reason) return { status: 404, jsonBody: { error: 'この番号の申請（PR）が見つかりません' } };
+  // 管理者向けの原因（鍵の中身などの秘密は含めない）
+  const reason = e.reason ?? (e.status === 403 ? 'GitHub App の権限が足りません（Pull requests：Read and write）' : e.status ? `GitHub の応答 ${e.status}` : '');
+  return {
+    status: 502,
+    jsonBody: { error: `GitHub との連携に失敗しました。時間をおいてもう一度試すか、AI担当に連絡してください${reason ? `（管理者向け：${reason}）` : ''}` },
+  };
 }
 
 /** GET：申請フォームに出す内容 */

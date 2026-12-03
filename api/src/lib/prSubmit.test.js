@@ -7,6 +7,7 @@ import {
   createAppJwt,
   handlePrInfo,
   handlePrSubmit,
+  normalizePem,
   normalizeSubmission,
   parseRequirements,
   readGitHubConfig,
@@ -103,6 +104,28 @@ describe('PR 申請：設定と認証', () => {
     expect(JSON.parse(Buffer.from(h, 'base64url'))).toEqual({ alg: 'RS256', typ: 'JWT' });
     expect(JSON.parse(Buffer.from(p, 'base64url'))).toEqual({ iat: 999_940, exp: 1_000_540, iss: '123' });
     expect(createVerify('RSA-SHA256').update(`${h}.${p}`).verify(publicKey, Buffer.from(s, 'base64url'))).toBe(true);
+  });
+});
+
+describe('PR 申請：秘密鍵の貼り付け', () => {
+  it('改行が空白に変わっても、消えても、\\n と書いても読める', () => {
+    for (const v of [pem, pem.replace(/\n/g, ' '), pem.replace(/\n/g, ''), pem.replace(/\n/g, '\\n'), `  ${pem.replace(/\n/g, '\r\n')}  `]) {
+      expect(normalizePem(v)).toBe(pem);
+      expect(() => createAppJwt('1', readGitHubConfig({ GITHUB_APP_ID: '1', GITHUB_APP_PRIVATE_KEY: v }).cfg.privateKey)).not.toThrow();
+    }
+  });
+
+  it('読めない鍵・App の取り違え・未インストールは、管理者向けの原因を返す', async () => {
+    const bad = await handlePrInfo({ principalHeader: principal(), prNumber: '7', env: { GITHUB_APP_ID: '1', GITHUB_APP_PRIVATE_KEY: 'abc' } });
+    expect(bad.status).toBe(502);
+    expect(bad.jsonBody.error).toContain('GITHUB_APP_PRIVATE_KEY を読めません');
+    for (const [status, text] of [[401, 'GITHUB_APP_ID と秘密鍵'], [404, 'インストールされていません'], [403, 'Pull requests']]) {
+      resetTokenCache();
+      const fetchFn = async () => new Response(JSON.stringify({ message: 'x' }), { status });
+      const r = await handlePrInfo({ principalHeader: principal(), prNumber: '7', env, fetchFn });
+      expect(r.status).toBe(502);
+      expect(r.jsonBody.error).toContain(text);
+    }
   });
 });
 
