@@ -1,6 +1,7 @@
 // App Service（F1）の起動ファイル。npm start → node appservice/server.mjs
 // 環境変数（App Service の「環境変数」に設定する。鍵はコードに書かない）：
 //   AZURE_OPENAI_ENDPOINT / AZURE_OPENAI_API_KEY / AZURE_OPENAI_DEPLOYMENT（タスクリ・AI 読み取り）
+//   GITHUB_APP_ID / GITHUB_APP_PRIVATE_KEY（ポータルの申請フォーム。PR を Ready for review にする GitHub App）
 //   WEBSITE_AUTH_ENABLED（App Service が認証を有効にすると自動で付く。True のときだけログイン情報を信用する）
 import { readFileSync } from 'node:fs';
 import { createServer } from 'node:http';
@@ -9,6 +10,7 @@ import { dirname, join } from 'node:path';
 import { handleExtract } from '../api/src/lib/taskuri.js';
 import { handleRead } from '../api/src/lib/readProxy.js';
 import { handleAiExtract } from '../api/src/lib/aiExtract.js';
+import { handlePrInfo, handlePrSubmit } from '../api/src/lib/prSubmit.js';
 import { createHandler } from './app.mjs';
 import { createUsageStore } from './usage.mjs';
 
@@ -55,6 +57,8 @@ const handler = createHandler({
     tasukuriExtract: ({ principalHeader, body }) => handleExtract({ principalHeader, body, env: process.env, log }),
     read: ({ appId, url, principalHeader }) => handleRead({ appId, url, principalHeader, allowlist: readAllowlist, log }),
     aiExtract: ({ appId, principalHeader, body }) => handleAiExtract({ appId, principalHeader, body, allowlist: aiAllowlist, env: process.env, log }),
+    prInfo: ({ prNumber, principalHeader }) => handlePrInfo({ prNumber, principalHeader, env: process.env, log }),
+    prSubmit: ({ prNumber, principalHeader, body }) => handlePrSubmit({ prNumber, principalHeader, body, env: process.env, log }),
   },
 });
 

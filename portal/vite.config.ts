@@ -6,10 +6,12 @@ export default defineConfig({
   plugins: [react()],
   build: {
     rollupOptions: {
-      // トップ（アプリ一覧）、「アプリを作る」、管理画面の3ページ
+      // トップ（アプリ一覧）、「アプリを作る」、「アプリを申請する」、管理画面の4ページ
       input: {
         main: resolve(import.meta.dirname, 'index.html'),
         create: resolve(import.meta.dirname, 'create/index.html'),
+        // 部内テストのあと、市民開発者が AI担当に申請するフォーム
+        submit: resolve(import.meta.dirname, 'submit/index.html'),
         // 管理画面（管理者ロールだけが開ける。プログラムも assets/admin-*.js として管理者だけに配信）
         admin: resolve(import.meta.dirname, 'admin/index.html'),
       },
