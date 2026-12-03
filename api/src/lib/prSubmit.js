@@ -1,6 +1,10 @@
 // PR 申請 API：市民開発者（CD）が、ポータルの申請フォームから下書き PR を「申請（Ready for review）」にする。
 // - GET  /api/pr-submit/{PR番号}：申請フォームに出す内容（申請内容 ①〜⑤、プレビュー1の URL など）
-// - POST /api/pr-submit/{PR番号}：部内テスト欄・申請者の確認欄を PR 本文に書き、下書きを解除する（＝AI担当にレビュー依頼が届く）
+// - POST /api/pr-submit/{PR番号}：部内テスト欄・申請者の確認欄を PR 本文に書き、AI担当に回す
+//   1. 下書きの解除（Ready for review）を試す。できれば CODEOWNERS に自動でレビュー依頼が届く
+//   2. GitHub App では下書きを解除できない（GitHub の制限：Resource not accessible by integration）ときは、
+//      App が CODEOWNERS にレビュー依頼を出す（下書きのまま）。AI担当が「Ready for review」を押してから承認する
+//   どちらの場合も、申請済みの印のコメントを PR に残す
 //
 // GitHub の操作は、AI担当が作った GitHub App の権限で行う（CD の GitHub アカウントは使わない）。
 // App が操作するので、AI担当（CODEOWNERS）には通常どおりレビュー依頼の通知・メールが届く。
@@ -14,6 +18,7 @@ import { readPrincipal } from './taskuri.js';
 export const DEFAULT_REPO = 'Midac-Holdings/citizen-dev-platform';
 const API = 'https://api.github.com';
 export const PREVIEW_MARKER = '<!-- preview1-url -->';
+export const SUBMITTED_MARKER = '<!-- portal-submitted -->';
 export const LIMITS = { deptRole: 100, checked: 500 };
 
 // ---- 設定と GitHub App の認証 ----
@@ -228,6 +233,20 @@ export function checkPr(pr, filenames, repo) {
   return null;
 }
 
+/** CODEOWNERS の「*」の行から、レビューを頼む人（GitHub のユーザー名。チームは除く）を読む */
+export function ownersFromCodeowners(text) {
+  const line = String(text ?? '')
+    .split('\n')
+    .map((l) => l.replace(/#.*/, '').trim())
+    .find((l) => l.split(/\s+/)[0] === '*');
+  return line ? line.split(/\s+/).slice(1).filter((x) => /^@[A-Za-z0-9-]+$/.test(x)).map((x) => x.slice(1)) : [];
+}
+
+/** 申請済みか（下書きが解除されている、または申請フォームの印のコメントがある） */
+export function isSubmitted(pr, comments) {
+  return !pr.draft || (comments ?? []).some((x) => String(x?.body ?? '').startsWith(SUBMITTED_MARKER));
+}
+
 function previewUrlOf(comments) {
   const c = (comments ?? []).find((x) => String(x?.body ?? '').startsWith(PREVIEW_MARKER));
   return c ? (String(c.body).match(/^- (https:\/\/\S+)$/m)?.[1] ?? '') : '';
@@ -280,7 +299,8 @@ export async function handlePrInfo({ principalHeader, prNumber, env, fetchFn = f
         title: pr.title,
         url: pr.html_url,
         draft: !!pr.draft,
-        submittable: !problem && !!pr.draft,
+        submitted: isSubmitted(pr, comments),
+        submittable: !problem && !isSubmitted(pr, comments),
         problem: problem?.error ?? '',
         app: appOfFiles(filenames),
         previewUrl: previewUrlOf(comments),
@@ -293,17 +313,17 @@ export async function handlePrInfo({ principalHeader, prNumber, env, fetchFn = f
   }
 }
 
-/** POST：部内テスト欄・申請者の確認欄を書き、下書きを解除する */
+/** POST：部内テスト欄・申請者の確認欄を書き、AI担当に回す */
 export async function handlePrSubmit({ principalHeader, prNumber, body, env, fetchFn = fetch, log = () => {} }) {
   const c = common({ principalHeader, prNumber, env });
   if (c.reply) return c.reply;
   const sub = normalizeSubmission(body);
   if (sub.error) return { status: 400, jsonBody: { error: sub.error } };
   try {
-    const { token, pr, filenames } = await loadPr(c.cfg, fetchFn, c.number);
+    const { token, pr, filenames, comments } = await loadPr(c.cfg, fetchFn, c.number);
     const problem = checkPr(pr, filenames, c.cfg.repo);
     if (problem) return { status: problem.status, jsonBody: { error: problem.error } };
-    if (!pr.draft) return { status: 409, jsonBody: { error: 'この申請は、すでに AI担当に届いています' } };
+    if (isSubmitted(pr, comments)) return { status: 409, jsonBody: { error: 'この申請は、すでに AI担当に届いています' } };
     const missing = requirementProblems(parseRequirements(pr.body));
     if (missing.length) {
       return { status: 400, jsonBody: { error: `申請内容（${missing.join('、')}）が PR に書かれていません。Claude Code に伝えて直してもらってください` } };
@@ -317,17 +337,40 @@ export async function handlePrSubmit({ principalHeader, prNumber, body, env, fet
         variables: { id: pr.node_id },
       },
     });
+    let mode = 'ready';
     if (gql?.errors?.length) {
       const messages = gql.errors.map((x) => String(x.message ?? '')).join('; ');
-      throw Object.assign(new GitHubError('下書きの解除に失敗しました', 502, messages), {
-        reason: /not accessible by integration/i.test(messages)
-          ? `部内テスト欄は記入済み。下書きの解除が GitHub App の権限不足で断られました（Contents：Read and write も付けてください）：${messages.slice(0, 200)}`
-          : `部内テスト欄は記入済み。下書きの解除に失敗しました：${messages.slice(0, 200)}`,
+      if (!/not accessible by integration/i.test(messages)) {
+        throw Object.assign(new GitHubError('下書きの解除に失敗しました', 502, messages), {
+          reason: `部内テスト欄は記入済み。下書きの解除に失敗しました：${messages.slice(0, 200)}`,
+        });
+      }
+      // GitHub App では下書きを解除できない → CODEOWNERS にレビュー依頼を出す（下書きのまま）
+      mode = 'review';
+      const file = await call(fetchFn, `/repos/${c.cfg.repo}/contents/.github/CODEOWNERS`, { token });
+      const author = String(pr.user?.login ?? '').toLowerCase();
+      const reviewers = ownersFromCodeowners(Buffer.from(String(file?.content ?? ''), 'base64').toString('utf8')).filter((u) => u.toLowerCase() !== author);
+      if (reviewers.length === 0) {
+        throw Object.assign(new GitHubError('レビューを頼む人がいません', 502), { reason: '部内テスト欄は記入済み。.github/CODEOWNERS の「*」の行に、AI担当の GitHub ユーザー名がありません' });
+      }
+      await call(fetchFn, `/repos/${c.cfg.repo}/pulls/${c.number}/requested_reviewers`, { token, method: 'POST', body: { reviewers } }).catch((e) => {
+        e.reason = `部内テスト欄は記入済み。AI担当へのレビュー依頼に失敗しました（GitHub の応答 ${e.status}）`;
+        throw e;
       });
     }
+    const note =
+      mode === 'ready'
+        ? '**ポータルの申請フォームから申請されました**（部内テスト欄・申請者の確認欄を記入し、Ready for review にしました）。'
+        : [
+            '**ポータルの申請フォームから申請されました**（部内テスト欄・申請者の確認欄を記入済み）。',
+            '',
+            'AI担当の方へ：GitHub の仕組み上、申請フォーム（GitHub App）からは下書きを解除できないため、レビュー依頼だけを送りました。',
+            '内容を確認し、この PR の下の「Ready for review」を押してから承認してください（押すと自動チェックが動きます）。',
+          ].join('\n');
+    await call(fetchFn, `/repos/${c.cfg.repo}/issues/${c.number}/comments`, { token, method: 'POST', body: { body: `${SUBMITTED_MARKER}\n${note}` } });
     // 誰が申請したかは、公開リポジトリには書かずに、サーバーの記録にだけ残す
-    log(`pr-submit: PR #${c.number} を申請（Ready for review）にしました。申請者=${c.principal.userDetails ?? c.principal.userId}`);
-    return { status: 200, jsonBody: { ok: true, number: pr.number, url: pr.html_url } };
+    log(`pr-submit: PR #${c.number} を申請しました（${mode === 'ready' ? 'Ready for review' : 'レビュー依頼'}）。申請者=${c.principal.userDetails ?? c.principal.userId}`);
+    return { status: 200, jsonBody: { ok: true, number: pr.number, url: pr.html_url, mode } };
   } catch (e) {
     return failure(e, log, 'submit');
   }
