@@ -18,8 +18,10 @@
      **AI担当への申請は不要**（宣言制）。下の「外部サイトを読む」を参照。
 4. 画面は日本語。スマートフォンでも使えるようにする。
 5. テストを書き、`npm test` と `npm run build` が通ることを確認してから PR を出す。
-6. PR は**下書き（Draft）**で作る（`gh pr create --draft`）。本文は PR テンプレート（`.github/pull_request_template.md`）
-   の欄をすべて残して書く。下書きの PR は、部内テスト用の URL（**プレビュー1**）を作るためのもので、AI担当への申請にはならない。
+6. PR は**下書き（Draft）**で作る。本文は PR テンプレート（`.github/pull_request_template.md`）
+   の欄をすべて残して書く。ブランチを push してから、REST API で作る（下の「GitHub の操作」を参照）：
+   `gh api repos/{owner}/{repo}/pulls -f title='<①アプリ名>' -f head='<ブランチ名>' -f base=main -F draft=true -F body=@<本文のファイル> --jq '.number, .html_url'`
+   下書きの PR は、部内テスト用の URL（**プレビュー1**）を作るためのもので、AI担当への申請にはならない。
    「申請内容（必須）」欄の ①アプリ名 ②機能概要 ③利用可能ユーザー ④削減される既存業務 ⑤削減が期待される時間（時間/月）は、
    依頼者から聞いた内容をそのまま書く（ポータルの「＋ アプリを作る」で作った依頼文に含まれている）。
    ④⑤ が分からないときは、推測で書かずに依頼者に聞く。
@@ -31,9 +33,19 @@
 依頼者（市民開発者）はプログラミングや GitHub に詳しくない。専門用語（push、ブランチ、マージ、ワークフロー 等）を使わず、
 やさしい日本語で、短く伝える。依頼者にコマンドを打たせない。
 
+### GitHub の操作（クラウド版 Claude Code でも動く書き方）
+クラウド版の Claude Code では GitHub の GraphQL API が使えないため、`gh pr create` / `gh pr view` / `gh pr edit` /
+`gh pr checks` / `gh pr ready` は**使わない**。代わりに次を使う（`{owner}/{repo}` はそのまま書けば gh が埋める）：
+- PR を作る：`gh api repos/{owner}/{repo}/pulls -f title='…' -f head='<ブランチ名>' -f base=main -F draft=true -F body=@<本文のファイル> --jq '.number, .html_url'`
+- 自動チェックとプレビュー1の公開を待つ：
+  `gh run list --commit $(git rev-parse HEAD) --workflow ci-deploy.yml --json databaseId --jq '.[0].databaseId'` で番号を調べ、
+  `gh run watch <番号> --exit-status > /dev/null` で終わるまで待つ（push 直後は番号が出ないことがある。数十秒おいてやり直す）。
+  失敗したら `gh run view <番号> --log-failed` で原因を見る
+- PR 本文を取り出す：`gh api repos/{owner}/{repo}/pulls/<PR番号> --jq .body > <ファイル>`
+- PR 本文を書き換える：`gh api -X PATCH repos/{owner}/{repo}/pulls/<PR番号> -F body=@<ファイル> --jq .html_url`
+
 ### A. 部内テスト用の URL を伝える（下書き PR を出したあと）
-1. 自動チェックとプレビュー1への公開が終わるのを待つ：`gh pr checks <PR番号> --watch`
-   （出した直後はチェックがまだ表示されないことがある。数十秒おいてやり直す）
+1. 自動チェックとプレビュー1への公開が終わるのを待つ（上の「GitHub の操作」の `gh run list` → `gh run watch`）。
 2. PR にコメントされたプレビュー1の URL を取り出す：
    `gh api repos/{owner}/{repo}/issues/<PR番号>/comments --jq '.[] | select(.body | startswith("<!-- preview1-url -->")) | .body'`
    コメントの「コミット：」が `git rev-parse --short=7 HEAD` と同じであることを確かめる（違えば、まだ更新中。少し待つ）。
@@ -57,13 +69,13 @@
    - テストした部署・役割（個人名ではなく、部署名・役割。例：BM部 予約担当）
    - 確認した内容（例：予約・取消ができること、スマートフォンで見られること）
 2. PR 本文の「部内テスト（必須）」欄に、聞いた内容を書き、「部内テストを実施し、問題がないことを確認した」にチェック（`[x]`）を入れる
-   （`gh pr view <PR番号> --json body -q .body` で本文を取り出し、書き換えて `gh pr edit <PR番号> --body-file <ファイル>`）。
+   （上の「GitHub の操作」のとおり、本文を取り出して書き換え、PATCH で更新する）。
    部内テストをしていないのに、チェックを入れたり内容を作文したりしない。
 3. 依頼者に次のように伝える：
    > テストの確定、ありがとうございます。申請の準備ができました。
    > 次の URL を開き、画面の下のほうにある「Ready for review」ボタンを押してください：<PR の URL>
    > 押すと AI担当に申請が届きます。AI担当が確認して承認すると、ポータルに公開されます。
-- 「Ready for review」は、依頼者が自分で押す（申請の意思表示のため）。Claude Code が `gh pr ready` で代わりに押さない。
+- 「Ready for review」は、依頼者が自分で押す（申請の意思表示のため）。Claude Code が代わりに押さない（API で下書きを解除しない）。
 - 申請後に変更したくなったときは、B と同じように直してよい（AI担当にも変更が伝わる）。
 
 ## 外部サイトを読む（申請不要・宣言制）
