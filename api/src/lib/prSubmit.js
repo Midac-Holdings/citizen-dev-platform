@@ -24,7 +24,9 @@ export const LIMITS = { deptRole: 100, checked: 500 };
  */
 export function normalizePem(value) {
   const text = String(value ?? '').replace(/\\n/g, '\n').trim();
-  const m = text.match(/-----BEGIN ([A-Z ]+)-----([\s\S]*?)-----END \1-----/);
+  let m = text.match(/-----BEGIN ([A-Z ]+)-----([\s\S]*?)-----END \1-----/);
+  // BEGIN・END の行を消して貼った場合は、GitHub App の鍵の形（RSA PRIVATE KEY）として扱う
+  if (!m && /^[A-Za-z0-9+/=\s]{100,}$/.test(text)) m = [text, 'RSA PRIVATE KEY', text];
   if (!m) return text;
   const body = m[2].replace(/[^A-Za-z0-9+/=]/g, '');
   return `-----BEGIN ${m[1]}-----\n${body.match(/.{1,64}/g)?.join('\n') ?? ''}\n-----END ${m[1]}-----\n`;

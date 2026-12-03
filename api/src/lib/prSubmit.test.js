@@ -108,8 +108,9 @@ describe('PR 申請：設定と認証', () => {
 });
 
 describe('PR 申請：秘密鍵の貼り付け', () => {
-  it('改行が空白に変わっても、消えても、\\n と書いても読める', () => {
-    for (const v of [pem, pem.replace(/\n/g, ' '), pem.replace(/\n/g, ''), pem.replace(/\n/g, '\\n'), `  ${pem.replace(/\n/g, '\r\n')}  `]) {
+  it('改行が空白に変わっても、消えても、\\n と書いても、BEGIN・END の行を消しても読める', () => {
+    const bodyOnly = pem.replace(/-----[A-Z ]+-----/g, '').trim();
+    for (const v of [pem, bodyOnly, bodyOnly.replace(/\n/g, ' '), pem.replace(/\n/g, ' '), pem.replace(/\n/g, ''), pem.replace(/\n/g, '\\n'), `  ${pem.replace(/\n/g, '\r\n')}  `]) {
       expect(normalizePem(v)).toBe(pem);
       expect(() => createAppJwt('1', readGitHubConfig({ GITHUB_APP_ID: '1', GITHUB_APP_PRIVATE_KEY: v }).cfg.privateKey)).not.toThrow();
     }
