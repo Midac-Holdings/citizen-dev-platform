@@ -6,6 +6,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { toSwaConfig } from '../tools/manifests.mjs';
 import { createHandler } from './app.mjs';
 import { parseRoleMembers, principalFromEasyAuth } from './principal.mjs';
+import { createSettingsStore } from './settings.mjs';
 import { matches } from './routes.mjs';
 import { createUsageStore } from './usage.mjs';
 
@@ -93,6 +94,7 @@ describe('Web サーバー', () => {
     writeFileSync(join(dist, 'cp', 'hpwatcher', 'index.html'), '<h1>hpwatcher</h1>');
     writeFileSync(join(dist, 'secret.txt'), 'x');
     const handler = createHandler({
+      settings: createSettingsStore({ defaults: { membersNoticeTo: 'env@midac.example' } }),
       distDir: dist,
       config,
       trustPrincipal: true,
@@ -161,6 +163,18 @@ describe('Web サーバー', () => {
     expect(calls[0].appId).toBe('cp-contract');
     const bad = await fetch(`${base}/api/ai/cp-contract/extract`, { method: 'POST', headers: easyAuth(['cp_contract']), body: 'not json' });
     expect(bad.status).toBe(400);
+  });
+
+  it('設定：だれでも読めるが、変えられるのは portal_admin だけ。メールアドレスの形を確かめる', async () => {
+    expect(await (await get('/api/settings', easyAuth())).json()).toEqual({ membersNoticeTo: 'env@midac.example', editable: true });
+    const put = (roles, body) =>
+      fetch(`${base}/api/settings`, { method: 'PUT', headers: { ...easyAuth(roles), 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+    expect((await put([], { membersNoticeTo: 'x@midac.example' })).status).toBe(403);
+    expect((await put(['portal_admin'], { membersNoticeTo: 'not-mail' })).status).toBe(400);
+    const ok = await put(['portal_admin'], { membersNoticeTo: 'Apps@Midac.example, ai@midac.example' });
+    expect(await ok.json()).toEqual({ membersNoticeTo: 'apps@midac.example,ai@midac.example', editable: true });
+    expect((await get('/api/settings', easyAuth())).status).toBe(200);
+    expect((await get('/api/settings')).status).toBe(401);
   });
 
   it('申請フォームの API に PR 番号・ログイン情報・入力を渡す', async () => {

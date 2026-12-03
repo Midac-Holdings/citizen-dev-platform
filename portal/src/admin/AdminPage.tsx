@@ -1,6 +1,7 @@
 import generated from '../generated/admin-apps.json';
 import { STATUS_LABEL, csvFileName, toCsv, totalHours, type AdminApp } from './csv';
 import { BrandBar } from '../components/BrandBar';
+import { SettingsSection } from './SettingsSection';
 
 const allApps = generated as AdminApp[];
 
@@ -30,6 +31,8 @@ export default function AdminPage({ apps = allApps, onDownload = download }: { a
       </header>
 
       <main className="main create">
+        <SettingsSection />
+
         <section className="create-card" aria-label="集計">
           <div className="stats">
             <div className="stat">

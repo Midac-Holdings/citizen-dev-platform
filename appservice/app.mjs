@@ -8,6 +8,7 @@ import { extname, join, normalize, sep } from 'node:path';
 import { authorize } from './routes.mjs';
 import { principalFromEasyAuth, toSwaHeader } from './principal.mjs';
 import { appPathOf } from './usage.mjs';
+import { ADMIN_ROLE, normalizeNoticeTo } from '../api/src/lib/settings.js';
 
 const TYPES = {
   '.html': 'text/html; charset=utf-8',
@@ -77,7 +78,7 @@ async function resolveFile(distDir, path) {
  * api: { tasukuriExtract, read, aiExtract, prInfo, prSubmit }（api/src/lib の処理。テストでは差し替える）
  * usage: アプリの利用回数（usage.mjs の createUsageStore）。なければ数えない
  */
-export function createHandler({ distDir, config, api, trustPrincipal, roleMembers = null, usage = null, log = () => {} }) {
+export function createHandler({ distDir, config, api, trustPrincipal, roleMembers = null, usage = null, settings = null, log = () => {} }) {
   const root = normalize(distDir);
 
   async function sendPage(res, status, page, headers) {
@@ -111,6 +112,18 @@ export function createHandler({ distDir, config, api, trustPrincipal, roleMember
       }
     };
     let m;
+    if (url.pathname === '/api/settings' && settings) {
+      if (req.method === 'GET') return sendJson(res, 200, headers, { ...settings.get(), editable: true });
+      if (req.method === 'PUT') {
+        if (!principal?.userRoles.includes(ADMIN_ROLE)) return sendJson(res, 403, headers, { error: '設定を変えられるのは管理者だけです' });
+        const body = await jsonBody();
+        const n = normalizeNoticeTo(body?.membersNoticeTo);
+        if (n.error) return sendJson(res, 400, headers, { error: n.error });
+        settings.set({ membersNoticeTo: n.value });
+        log(`settings: 利用者登録の連絡先を変更しました（${n.value ? n.value.split(',').length : 0}件）`);
+        return sendJson(res, 200, headers, { ...settings.get(), editable: true });
+      }
+    }
     if (req.method === 'GET' && url.pathname === '/api/usage/ranking') {
       return sendJson(res, 200, headers, usageRanking(principal));
     }

@@ -15,6 +15,8 @@ import { handlePrInfo, handlePrSubmit } from '../api/src/lib/prSubmit.js';
 import { createHandler } from './app.mjs';
 import { parseRoleMembers } from './principal.mjs';
 import { createUsageStore } from './usage.mjs';
+import { createSettingsStore } from './settings.mjs';
+import { normalizeNoticeTo } from '../api/src/lib/settings.js';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 const readJson = (p, fallback) => {
@@ -54,7 +56,12 @@ const { members: roleMembers, errors: roleErrors } = parseRoleMembers(process.en
 for (const e of roleErrors) console.warn(`ROLE_MEMBERS：${e}`);
 if (roleMembers.size) console.log(`ROLE_MEMBERS：${roleMembers.size}人にロールを付けます`);
 
+// ポータルの設定（管理画面で変える。利用者登録の連絡先）。永続ディスクに保存。SETTINGS_FILE で保存先を変えられる
+const settingsFile = process.env.SETTINGS_FILE || (process.env.WEBSITE_SITE_NAME ? '/home/data/citizen-portal/settings.json' : null);
+const settings = createSettingsStore({ file: settingsFile, defaults: { membersNoticeTo: normalizeNoticeTo(process.env.MEMBERS_NOTICE_TO).value ?? '' }, log });
+
 const handler = createHandler({
+  settings,
   roleMembers,
   usage,
   distDir: join(root, 'dist'),

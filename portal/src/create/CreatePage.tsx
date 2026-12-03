@@ -1,6 +1,7 @@
 import { useState, type FormEvent } from 'react';
 import { ACCESS_OPTIONS, EMPTY, buildMembersNotice, buildRequest, isRestricted, parseMembers, roleFor, validate, type AccessOption, type Requirements } from './requirements';
 import { BrandBar } from '../components/BrandBar';
+import { loadSettings, mailtoUrl, outlookComposeUrl } from '../lib/settings';
 
 const LINKS = {
   claudeCode: 'https://claude.ai/code',
@@ -43,6 +44,8 @@ export default function CreatePage() {
   const [copied, setCopied] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
   const [noticeCopied, setNoticeCopied] = useState(false);
+  /** 利用者登録の連絡先（管理画面で設定。連絡文ができたときに読み込む） */
+  const [noticeTo, setNoticeTo] = useState<string | null>(null);
 
   function update<K extends keyof Requirements>(key: K, value: Requirements[K]) {
     const next = { ...form, [key]: value };
@@ -61,6 +64,7 @@ export default function CreatePage() {
     const ok = Object.keys(found).length === 0;
     setRequest(ok ? buildRequest(form) : null);
     setNotice(ok && isRestricted(form) ? buildMembersNotice(form) : null);
+    if (ok && isRestricted(form) && noticeTo === null) loadSettings().then((s) => setNoticeTo(s?.membersNoticeTo ?? ''));
     setCopied(false);
     setNoticeCopied(false);
   }
@@ -86,6 +90,7 @@ export default function CreatePage() {
   }
 
   const memberCount = parseMembers(form.members).emails.length;
+  const noticeSubject = `【利用者登録のお願い】${form.appName.trim()}`;
 
   const field = (key: keyof Requirements) => (errors[key] ? <p className="field-error" role="alert">{errors[key]}</p> : null);
 
@@ -218,21 +223,23 @@ export default function CreatePage() {
           <section className="create-card" aria-label="AI担当への連絡">
             <h2>3. AI担当に利用者を伝える</h2>
             <p className="hint">
-              このアプリは利用者を限るので、AI担当が利用者を登録します（ロール：{roleFor(form)}）。下の連絡文をコピーして、
-              社内のメールや Teams で AI担当に送ってください。メールアドレスが入っているので、<strong>Claude Code や GitHub には貼らないでください</strong>。
+              このアプリは利用者を限るので、AI担当が利用者を登録します（ロール：{roleFor(form)}）。下の連絡文を、
+              「Outlook で開く」から AI担当にメールで送ってください（コピーして Teams で送っても構いません）。メールアドレスが入っているので、<strong>Claude Code や GitHub には貼らないでください</strong>。
             </p>
             <textarea className="request" rows={10} readOnly value={notice} aria-label="AI担当への連絡文" />
+            {noticeTo && <p className="hint">宛先：{noticeTo.split(',').join('、')}</p>}
             <div className="actions">
-              <button type="button" className="primary" onClick={copyNotice}>
+              <a className="primary" href={outlookComposeUrl(noticeTo ?? '', noticeSubject, notice)} target="_blank" rel="noopener noreferrer">
+                Outlook で開く
+              </a>
+              <a className="button-link" href={mailtoUrl(noticeTo ?? '', noticeSubject, notice)}>
+                メールアプリで開く
+              </a>
+              <button type="button" className="button-link" onClick={copyNotice}>
                 連絡文をコピー
               </button>
-              <a
-                className="button-link"
-                href={`mailto:?subject=${encodeURIComponent(`【利用者登録のお願い】${form.appName.trim()}`)}&body=${encodeURIComponent(notice)}`}
-              >
-                メールで送る
-              </a>
             </div>
+            <p className="hint">「Outlook で開く」は、宛先・件名・本文が入った新しいメールを Outlook（ブラウザ）で開きます。内容を確認して送信してください。</p>
             {noticeCopied && <p className="done" role="status">コピーしました</p>}
           </section>
         )}
