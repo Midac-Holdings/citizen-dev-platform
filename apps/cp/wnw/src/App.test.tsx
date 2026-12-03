@@ -1,0 +1,74 @@
+import { render, screen, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { describe, expect, it } from 'vitest';
+import App from './App';
+import { fakeFetch, makeRows } from './fixture';
+import { niceTicks } from './Chart';
+
+const now = () => new Date('2026-12-03T06:00:00Z'); // 日本時間 15:00
+const rows = makeRows('2026-12-03', 125);
+const load = () => userEvent.click(screen.getByRole('button', { name: '株価を読み込む' }));
+const tableRows = () => within(screen.getByRole('table')).getAllByRole('row').slice(1);
+
+describe('App', () => {
+  it('ポータルに戻るリンクと、保存しない旨の表示がある', () => {
+    render(<App fetchFn={fakeFetch(rows)} now={now} />);
+    expect(screen.getByRole('link', { name: /ポータルに戻る/ })).toHaveAttribute('href', '/');
+    expect(screen.getByText(/データを保存しません/)).toBeInTheDocument();
+  });
+
+  it('開いただけでは読み込まず、ボタンで読み込む', async () => {
+    const f = fakeFetch(rows);
+    render(<App fetchFn={f} now={now} />);
+    expect(f.calls).toHaveLength(0);
+    await load();
+    await screen.findByText('終値の推移（1か月）');
+    expect(f.calls.length).toBeGreaterThan(0);
+  });
+
+  it('直近の終値と前日比、1か月分の表とグラフを表示する', async () => {
+    render(<App fetchFn={fakeFetch(rows)} now={now} />);
+    await load();
+    await screen.findByText('終値の推移（1か月）');
+    expect(screen.getByText(/直近の終値（2026\/12\/03（木））/)).toBeInTheDocument();
+    // makeRows：今日 1000、前日 1037
+    expect(screen.getByText(/前日比 −37 円/)).toBeInTheDocument();
+    expect(screen.getByRole('img', { name: /終値の折れ線グラフ/ })).toBeInTheDocument();
+    const r = tableRows();
+    expect(r).toHaveLength(22); // 11/4〜12/3 の平日
+    expect(within(r[0]).getByText('2026/12/03（木）')).toBeInTheDocument();
+    expect(within(r[0]).getByText('1,000')).toBeInTheDocument();
+    expect(within(r[0]).getByText('−37')).toBeInTheDocument();
+  });
+
+  it('期間を切り替えると、表の行数が変わる（6か月は続きを読む）', async () => {
+    const f = fakeFetch(rows);
+    render(<App fetchFn={f} now={now} />);
+    await load();
+    await screen.findByText('終値の推移（1か月）');
+    await userEvent.click(screen.getByRole('button', { name: '1週間' }));
+    expect(tableRows()).toHaveLength(5);
+    const before = f.calls.length;
+    await userEvent.click(screen.getByRole('button', { name: '6か月' }));
+    await screen.findByText('終値の推移（6か月）');
+    expect(await screen.findByText('日々の終値（6か月）')).toBeInTheDocument();
+    expect(f.calls.length).toBeGreaterThan(before);
+    expect(tableRows()).toHaveLength(Number(rows.filter((x) => x.date > '2026-06-03').length));
+    expect(screen.getByRole('button', { name: '6か月' })).toHaveAttribute('aria-pressed', 'true');
+  });
+
+  it('読み取りに失敗したら、理由を表示する', async () => {
+    render(<App fetchFn={fakeFetch([], { fail: { status: 403, error: '読めません' } })} now={now} />);
+    await load();
+    expect(await screen.findByRole('alert')).toHaveTextContent('読めません');
+  });
+});
+
+describe('グラフの目盛り', () => {
+  it('1・2・5 の倍数できりよく', () => {
+    expect(niceTicks(1003, 1187)).toEqual([1000, 1050, 1100, 1150, 1200]);
+    const t = niceTicks(500, 500);
+    expect(t[0]).toBeLessThan(500);
+    expect(t[t.length - 1]).toBeGreaterThan(500);
+  });
+});

@@ -1,0 +1,21 @@
+{
+  "name": "当社株価ウォッチャー",
+  "description": "当社（㈱ミダックホールディングス）の株価の終値を、日々の表と折れ線グラフで確認できます。期間は1週間・1か月・6か月から選べます。",
+  "category": "お知らせ・情報",
+  "icon": "📈",
+  "color": "#1f6fb2",
+  "owner": "CP",
+  "status": "available",
+  "access": [
+    "authenticated"
+  ],
+  "request": {
+    "summary": "当社（㈱ミダックホールディングス）の株価の終値を日々表で示し、折れ線グラフとする。期間は１週間、１か月、６か月でみることができる。",
+    "access": "全社員",
+    "currentWork": "当社の株価確認",
+    "hoursPerMonth": 1
+  },
+  "readFrom": [
+    "finance.yahoo.co.jp"
+  ]
+}
