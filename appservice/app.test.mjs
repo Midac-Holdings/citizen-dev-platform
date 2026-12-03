@@ -82,6 +82,8 @@ describe('Web サーバー', () => {
           calls.push({ appId, principalHeader, body });
           return { status: 200, jsonBody: { values: {}, note: '' } };
         },
+        prInfo: async ({ prNumber, principalHeader }) => ({ status: 200, jsonBody: { prNumber, hasPrincipal: !!principalHeader } }),
+        prSubmit: async ({ prNumber, body }) => ({ status: 200, jsonBody: { prNumber, body } }),
       },
     });
     server = createServer((req, res) => void handler(req, res));
@@ -137,6 +139,14 @@ describe('Web サーバー', () => {
     expect(calls[0].appId).toBe('cp-contract');
     const bad = await fetch(`${base}/api/ai/cp-contract/extract`, { method: 'POST', headers: easyAuth(['cp_contract']), body: 'not json' });
     expect(bad.status).toBe(400);
+  });
+
+  it('申請フォームの API に PR 番号・ログイン情報・入力を渡す', async () => {
+    const info = await get('/api/pr-submit/32', easyAuth());
+    expect(await info.json()).toEqual({ prNumber: '32', hasPrincipal: true });
+    const sent = await fetch(`${base}/api/pr-submit/32`, { method: 'POST', headers: { ...easyAuth(), 'Content-Type': 'application/json' }, body: '{"tested":true}' });
+    expect(await sent.json()).toEqual({ prNumber: '32', body: { tested: true } });
+    expect((await get('/api/pr-submit/32')).status).toBe(401);
   });
 
   it('読み取り API に appId と URL を渡す', async () => {

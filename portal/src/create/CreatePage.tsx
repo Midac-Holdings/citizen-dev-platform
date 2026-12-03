@@ -32,7 +32,7 @@ const STEPS = [
   ['Claude Code に貼る', '依頼文をコピーし、「Claude Code を開く」から Claude Code に貼り付けます。Claude Code がアプリを作り始めます。'],
   ['部内テスト用の URL が届く', 'できあがると、Claude Code から「部内テスト用の URL ができました」と URL が届きます。この時点では、まだ AI担当への申請にはなりません。試す人は、事前に AI担当へ招待を依頼してください。'],
   ['直したいところを伝える', '部内で試して、直したいところを Claude Code にチャットで伝えます。「変更しました」と返ってきたら、同じ URL で確認できます。何度でも直せます。'],
-  ['テストを確定して申請する', '問題がなければ「テスト確定。これでいいです」とチャットします。Claude Code が申請用の URL を出すので、開いて画面の下のほうにある「Ready for review」ボタンを押すと、AI担当に申請が届きます。'],
+  ['テストを確定して申請する', '問題がなければ「テスト確定。これでいいです」とチャットします。Claude Code が申請フォームの URL を出すので、開いて部内テストの結果を書き、「AI担当に申請する」を押すと、AI担当に申請が届きます。'],
   ['公開', 'AI担当が確認して承認すると、自動で公開され、このポータルにカードが並びます。'],
 ] as const;
 
@@ -180,6 +180,7 @@ export default function CreatePage() {
           <h2>リンク</h2>
           <ul className="links">
             <li><a href={LINKS.repo} target="_blank" rel="noopener noreferrer">GitHub のリポジトリ（市民開発基盤APP）</a></li>
+            <li><a href="/submit/">アプリを申請する（部内テストが終わったら）</a></li>
             <li><a href={LINKS.myPulls} target="_blank" rel="noopener noreferrer">自分が出した PR の一覧（部内テスト・承認の状況）</a></li>
           </ul>
         </section>

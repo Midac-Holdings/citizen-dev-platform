@@ -46,7 +46,7 @@ describe('申請内容（①〜⑤）', () => {
     expect(text).toContain('下書き（Draft）PR');
     expect(text).toContain('部内テスト用の URL（プレビュー1）ができたら、その URL を私に伝える');
     expect(text).toContain('「テスト確定」');
-    expect(text).toContain('ボタンは私が押す');
+    expect(text).toContain('ポータルの申請フォームの URL を教える');
     expect(text).toContain('CLAUDE.md の「市民開発者とのやりとり」');
     expect(text).toContain('## 申請内容（必須）');
     expect(text).toContain('"request": {"summary":"空き状況を見て 予約・取消できる","access":"部署全員（BM部の全員）","currentWork":"Excel の予約表への手入力","hoursPerMonth":10}');
