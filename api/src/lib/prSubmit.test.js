@@ -240,6 +240,8 @@ describe('PR 申請：API', () => {
     const r = await handlePrSubmit({ principalHeader: principal(), prNumber: '7', body: FORM, env, fetchFn, log: (m) => logs.push(m) });
     expect(r.status).toBe(502);
     expect(logs.join()).toContain('Resource not accessible by integration');
+    expect(r.jsonBody.error).toContain('Contents：Read and write');
+    expect(r.jsonBody.error).toContain('Resource not accessible by integration');
   });
 
   it('存在しない PR は 404', async () => {

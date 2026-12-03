@@ -181,7 +181,7 @@ GitHub App の権限で PR 本文の「部内テスト」「申請者の確認�
 App が操作するので、AI担当（CODEOWNERS）には通常どおりレビュー依頼の通知・メールが届きます。
 1. GitHub の組織「Midac-Holdings」→「Settings → Developer settings → GitHub Apps → New GitHub App」
    - 名前：例 `midac-citizen-submit`／Homepage URL：ポータルの URL／Webhook：**Active のチェックを外す**
-   - Repository permissions：**Pull requests：Read and write**（Metadata：Read-only は自動）。ほかは No access
+   - Repository permissions：**Pull requests：Read and write** と **Contents：Read and write**（下書きの解除に必要）。Metadata：Read-only は自動。ほかは No access
    - Where can this GitHub App be installed?：Only on this account
 2. 作成後、「Generate a private key」で秘密鍵（.pem）をダウンロードし、App ID を控える
 3. 「Install App」→ Midac-Holdings →「Only select repositories」で `citizen-dev-platform` だけを選ぶ

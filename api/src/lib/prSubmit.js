@@ -317,7 +317,14 @@ export async function handlePrSubmit({ principalHeader, prNumber, body, env, fet
         variables: { id: pr.node_id },
       },
     });
-    if (gql?.errors?.length) throw new GitHubError('下書きの解除に失敗しました', 502, gql.errors.map((x) => x.message).join('; '));
+    if (gql?.errors?.length) {
+      const messages = gql.errors.map((x) => String(x.message ?? '')).join('; ');
+      throw Object.assign(new GitHubError('下書きの解除に失敗しました', 502, messages), {
+        reason: /not accessible by integration/i.test(messages)
+          ? `部内テスト欄は記入済み。下書きの解除が GitHub App の権限不足で断られました（Contents：Read and write も付けてください）：${messages.slice(0, 200)}`
+          : `部内テスト欄は記入済み。下書きの解除に失敗しました：${messages.slice(0, 200)}`,
+      });
+    }
     // 誰が申請したかは、公開リポジトリには書かずに、サーバーの記録にだけ残す
     log(`pr-submit: PR #${c.number} を申請（Ready for review）にしました。申請者=${c.principal.userDetails ?? c.principal.userId}`);
     return { status: 200, jsonBody: { ok: true, number: pr.number, url: pr.html_url } };
