@@ -26,6 +26,11 @@ export interface Requirements {
   slug: string;
   /** 読むサイト（任意）。URL かホスト名を、改行・空白・カンマ区切りで */
   readFrom: string;
+  /**
+   * ③ が「全社員」以外のとき、利用者のメールアドレス（カンマ区切り。関係会社などドメインが違ってもよい）。
+   * 公開リポジトリに載せないため、Claude Code への依頼文・PR には入れず、AI担当への連絡文にだけ入れる。
+   */
+  members: string;
 }
 
 export const EMPTY: Requirements = {
@@ -38,7 +43,12 @@ export const EMPTY: Requirements = {
   dept: '',
   slug: '',
   readFrom: '',
+  members: '',
 };
+
+/** 利用者のメールアドレスは何人まで書けるか */
+export const MAX_MEMBERS = 200;
+const EMAIL = /^[^@\s,;<>()"']+@[a-z0-9-]+(\.[a-z0-9-]+)+$/;
 
 const SLUG = /^[a-z0-9]+(-[a-z0-9]+)*$/;
 const HOSTNAME = /^(?=.{4,253}$)([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$/;
@@ -67,12 +77,43 @@ export function parseReadFrom(input: string): { hosts: string[]; invalid: string
   return { hosts, invalid };
 }
 
+/** 利用者のメールアドレスの入力（カンマ・読点・改行・空白区切り）を、小文字にそろえた一覧にする */
+export function parseMembers(input: string): { emails: string[]; invalid: string[] } {
+  const emails: string[] = [];
+  const invalid: string[] = [];
+  for (const raw of input.split(/[\s,、，;；]+/).map((x) => x.trim()).filter(Boolean)) {
+    const email = raw.replace(/^<|>$/g, '').toLowerCase();
+    if (!EMAIL.test(email)) invalid.push(raw);
+    else if (!emails.includes(email)) emails.push(email);
+  }
+  return { emails, invalid };
+}
+
+/** 利用者を限るアプリか（③ が全社員以外） */
+export const isRestricted = (r: Requirements) => r.access !== '全社員';
+
+/**
+ * 利用者を限るアプリのロール名（app.manifest.json の access と、環境変数 ROLE_MEMBERS に使う）
+ * - 部署全員：<部署コード>_members（その部署のアプリで共通。例：hr_members）
+ * - 特定メンバー：<部署コード>_<アプリの英字名>（そのアプリだけ。例：hr_salary_check）
+ */
+export function roleFor(r: Requirements): string {
+  const u = (s: string) => s.trim().toLowerCase().replace(/-/g, '_');
+  return r.access === '部署全員' ? `${u(r.dept)}_members` : `${u(r.dept)}_${u(r.slug)}`;
+}
+
 /** 入力チェック。項目ごとのエラー文を返す（空なら OK） */
 export function validate(r: Requirements): Partial<Record<keyof Requirements, string>> {
   const e: Partial<Record<keyof Requirements, string>> = {};
   if (!r.appName.trim()) e.appName = '① アプリ名を入力してください';
   if (!r.summary.trim()) e.summary = '② 機能概要を入力してください';
   if (r.access !== '全社員' && !r.accessDetail.trim()) e.accessDetail = '③ 対象の部署やメンバーを入力してください';
+  if (isRestricted(r)) {
+    const m = parseMembers(r.members);
+    if (m.invalid.length) e.members = `メールアドレスとして読めないものがあります：${m.invalid.slice(0, 5).join('、')}`;
+    else if (m.emails.length === 0) e.members = '③ 利用者のメールアドレスを入力してください（カンマ区切り）';
+    else if (m.emails.length > MAX_MEMBERS) e.members = `利用者のメールアドレスは ${MAX_MEMBERS} 件までです`;
+  }
   if (!r.currentWork.trim()) e.currentWork = '④ 削減される既存業務を入力してください';
   const h = Number(r.hoursPerMonth);
   if (r.hoursPerMonth.trim() === '' || !Number.isFinite(h) || h <= 0) e.hoursPerMonth = '⑤ 削減が期待される時間を、0より大きい数で入力してください';
@@ -112,6 +153,14 @@ export function manifestRequestJson(r: Requirements): string {
   });
 }
 
+function accessSteps(r: Requirements): string[] {
+  if (!isRestricted(r)) return ['   利用可能ユーザーは全社員なので、access は ["authenticated"] にする'];
+  return [
+    `   利用可能ユーザーを限るので、access は ["${roleFor(r)}"] にする（利用者のメールアドレスは、私から AI担当に別に伝える。`,
+    '   メールアドレスはリポジトリ・PR・コードに書かない）',
+  ];
+}
+
 function readFromSteps(r: Requirements): string[] {
   const { hosts } = parseReadFrom(r.readFrom);
   if (hosts.length === 0) return [];
@@ -133,7 +182,7 @@ export function buildRequest(r: Requirements): string {
     '2. ② の機能を実装し、テストを書く。npm test と npm run build が通ることを確認する',
     `3. app.manifest.json を書く。name は ① にし、申請内容を request に記録する（管理画面の一覧・CSV に使われる）：`,
     `   "request": ${manifestRequestJson(r)}`,
-    `   利用可能ユーザーが「全社員」以外の場合、access は AI担当に相談が必要と私に伝える`,
+    ...accessSteps(r),
     ...readFromSteps(r),
     '4. PR テンプレートの欄をすべて残し、「申請内容（必須）」欄に上の内容をそのまま書いて、下書き（Draft）PR を出す',
     '   （部内テスト用の URL を作るためのもの。この時点では AI担当への申請にはならない）',
@@ -145,5 +194,25 @@ export function buildRequest(r: Requirements): string {
     '5〜7 の進め方と伝え方は、CLAUDE.md の「市民開発者とのやりとり」のとおりにしてください。',
     '私はプログラミングや GitHub に詳しくないので、専門用語を使わず、やさしい日本語で話してください。',
     'わからない点や、ルール上できないこと（外部との通信など）があれば、作る前に質問してください。',
+  ].join('\n');
+}
+
+/**
+ * AI担当への連絡文（利用者を限るアプリだけ）。AI担当は最後の行を App Service の環境変数 ROLE_MEMBERS に足す。
+ * メールアドレスを含むので、Claude Code・GitHub には貼らない。
+ */
+export function buildMembersNotice(r: Requirements): string {
+  const role = roleFor(r);
+  const { emails } = parseMembers(r.members);
+  return [
+    '【利用者を限るアプリの、利用者登録のお願い】',
+    `アプリ：${r.appName.trim()}（/${r.dept}/${r.slug}/）`,
+    `利用可能ユーザー：${accessText(r)}`,
+    `ロール：${role}`,
+    `利用者（${emails.length}人）：`,
+    ...emails.map((e) => `- ${e}`),
+    '',
+    '環境変数 ROLE_MEMBERS に追加する値（AI担当用）：',
+    `${role}=${emails.join(',')}`,
   ].join('\n');
 }

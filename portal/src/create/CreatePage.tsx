@@ -1,5 +1,5 @@
 import { useState, type FormEvent } from 'react';
-import { ACCESS_OPTIONS, EMPTY, buildRequest, validate, type AccessOption, type Requirements } from './requirements';
+import { ACCESS_OPTIONS, EMPTY, buildMembersNotice, buildRequest, isRestricted, parseMembers, roleFor, validate, type AccessOption, type Requirements } from './requirements';
 import { BrandBar } from '../components/BrandBar';
 
 const LINKS = {
@@ -28,7 +28,7 @@ function saveDraft(r: Requirements) {
 }
 
 const STEPS = [
-  ['申請書を書く', 'このページで ①〜⑤ を入力し、「Claude Code への依頼文を作る」を押します。管理台帳（Excel）にも同じ内容を記入してください。'],
+  ['申請書を書く', 'このページで ①〜⑤ を入力し、「Claude Code への依頼文を作る」を押します。利用者を限るアプリは、利用者のメールアドレスも入れ、できた連絡文を AI担当に送ります。管理台帳（Excel）にも同じ内容を記入してください。'],
   ['Claude Code に貼る', '依頼文をコピーし、「Claude Code を開く」から Claude Code に貼り付けます。Claude Code がアプリを作り始めます。'],
   ['部内テスト用の URL が届く', 'できあがると、Claude Code から「部内テスト用の URL ができました」と URL が届きます。この時点では、まだ AI担当への申請にはなりません。試す人は、事前に AI担当へ招待を依頼してください。'],
   ['直したいところを伝える', '部内で試して、直したいところを Claude Code にチャットで伝えます。「変更しました」と返ってきたら、同じ URL で確認できます。何度でも直せます。'],
@@ -41,6 +41,8 @@ export default function CreatePage() {
   const [errors, setErrors] = useState<ReturnType<typeof validate>>({});
   const [request, setRequest] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
+  const [notice, setNotice] = useState<string | null>(null);
+  const [noticeCopied, setNoticeCopied] = useState(false);
 
   function update<K extends keyof Requirements>(key: K, value: Requirements[K]) {
     const next = { ...form, [key]: value };
@@ -48,14 +50,19 @@ export default function CreatePage() {
     saveDraft(next);
     setRequest(null);
     setCopied(false);
+    setNotice(null);
+    setNoticeCopied(false);
   }
 
   function submit(e: FormEvent) {
     e.preventDefault();
     const found = validate(form);
     setErrors(found);
-    setRequest(Object.keys(found).length === 0 ? buildRequest(form) : null);
+    const ok = Object.keys(found).length === 0;
+    setRequest(ok ? buildRequest(form) : null);
+    setNotice(ok && isRestricted(form) ? buildMembersNotice(form) : null);
     setCopied(false);
+    setNoticeCopied(false);
   }
 
   async function copy() {
@@ -67,6 +74,18 @@ export default function CreatePage() {
       setCopied(false);
     }
   }
+
+  async function copyNotice() {
+    if (!notice) return;
+    try {
+      await navigator.clipboard.writeText(notice);
+      setNoticeCopied(true);
+    } catch {
+      setNoticeCopied(false);
+    }
+  }
+
+  const memberCount = parseMembers(form.members).emails.length;
 
   const field = (key: keyof Requirements) => (errors[key] ? <p className="field-error" role="alert">{errors[key]}</p> : null);
 
@@ -124,6 +143,25 @@ export default function CreatePage() {
             )}
           </fieldset>
           {field('accessDetail')}
+          {isRestricted(form) && (
+            <>
+              <label>
+                利用者のメールアドレス（カンマ区切り。関係会社などドメインが違っても可）
+                <textarea
+                  rows={3}
+                  value={form.members}
+                  onChange={(e) => update('members', e.target.value)}
+                  placeholder="例：yamada@midac.jp, sato@midac.jp, suzuki@example-kanren.co.jp"
+                />
+              </label>
+              <p className="hint">
+                {memberCount > 0 ? `${memberCount}人。` : ''}
+                サインインに使うメールアドレスを、フルで書いてください。このメールアドレスは Claude Code への依頼文には入らず、
+                AI担当への連絡文にだけ入ります（公開されないように）。
+              </p>
+              {field('members')}
+            </>
+          )}
           <label>
             ④ 削減される既存業務
             <textarea rows={2} value={form.currentWork} onChange={(e) => update('currentWork', e.target.value)} placeholder="例：Excel の予約表への手入力と、空き状況の電話での問い合わせ" />
@@ -173,6 +211,29 @@ export default function CreatePage() {
               </a>
             </div>
             {copied && <p className="done" role="status">コピーしました</p>}
+          </section>
+        )}
+
+        {request && notice && (
+          <section className="create-card" aria-label="AI担当への連絡">
+            <h2>3. AI担当に利用者を伝える</h2>
+            <p className="hint">
+              このアプリは利用者を限るので、AI担当が利用者を登録します（ロール：{roleFor(form)}）。下の連絡文をコピーして、
+              社内のメールや Teams で AI担当に送ってください。メールアドレスが入っているので、<strong>Claude Code や GitHub には貼らないでください</strong>。
+            </p>
+            <textarea className="request" rows={10} readOnly value={notice} aria-label="AI担当への連絡文" />
+            <div className="actions">
+              <button type="button" className="primary" onClick={copyNotice}>
+                連絡文をコピー
+              </button>
+              <a
+                className="button-link"
+                href={`mailto:?subject=${encodeURIComponent(`【利用者登録のお願い】${form.appName.trim()}`)}&body=${encodeURIComponent(notice)}`}
+              >
+                メールで送る
+              </a>
+            </div>
+            {noticeCopied && <p className="done" role="status">コピーしました</p>}
           </section>
         )}
 

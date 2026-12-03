@@ -2,7 +2,7 @@ import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
 import CreatePage from './CreatePage';
-import { EMPTY, buildRequest, requirementsSection, validate, type Requirements } from './requirements';
+import { EMPTY, buildMembersNotice, buildRequest, parseMembers, requirementsSection, roleFor, validate, type Requirements } from './requirements';
 
 const filled: Requirements = {
   appName: '会議室予約',
@@ -14,6 +14,7 @@ const filled: Requirements = {
   dept: 'bm',
   slug: 'meeting-room',
   readFrom: '',
+  members: 'Yamada@midac.jp, sato@midac.jp、suzuki@kanren-example.co.jp',
 };
 
 describe('申請内容（①〜⑤）', () => {
@@ -50,6 +51,37 @@ describe('申請内容（①〜⑤）', () => {
     expect(text).toContain('CLAUDE.md の「市民開発者とのやりとり」');
     expect(text).toContain('## 申請内容（必須）');
     expect(text).toContain('"request": {"summary":"空き状況を見て 予約・取消できる","access":"部署全員（BM部の全員）","currentWork":"Excel の予約表への手入力","hoursPerMonth":10}');
+  });
+});
+
+describe('利用者を限るアプリ（メールアドレス）', () => {
+  it('カンマ・読点・改行区切りのメールアドレスを読み、小文字にそろえ、重複を除く', () => {
+    expect(parseMembers('A@midac.jp, b@kanren.co.jp、a@midac.jp\n<c@x.jp>')).toEqual({ emails: ['a@midac.jp', 'b@kanren.co.jp', 'c@x.jp'], invalid: [] });
+    expect(parseMembers('yamada, @midac.jp').invalid).toEqual(['yamada', '@midac.jp']);
+  });
+
+  it('全社員以外では、メールアドレスが必要', () => {
+    expect(validate({ ...filled, members: '' }).members).toContain('メールアドレスを入力');
+    expect(validate({ ...filled, members: 'yamada' }).members).toContain('yamada');
+    expect(validate({ ...filled, access: '全社員', members: '' }).members).toBeUndefined();
+  });
+
+  it('ロール名：部署全員は <部署>_members、特定メンバーは <部署>_<アプリ>', () => {
+    expect(roleFor(filled)).toBe('bm_members');
+    expect(roleFor({ ...filled, access: '特定メンバー', dept: 'hr', slug: 'salary-check' })).toBe('hr_salary_check');
+  });
+
+  it('メールアドレスは依頼文（PR に載る）に入れず、AI担当への連絡文にだけ入れる', () => {
+    const request = buildRequest(filled);
+    expect(request).not.toContain('@');
+    expect(request).toContain('access は ["bm_members"]');
+    const notice = buildMembersNotice(filled);
+    expect(notice).toContain('bm_members=yamada@midac.jp,sato@midac.jp,suzuki@kanren-example.co.jp');
+    expect(notice).toContain('利用者（3人）');
+  });
+
+  it('全社員なら access は authenticated', () => {
+    expect(buildRequest({ ...filled, access: '全社員' })).toContain('access は ["authenticated"]');
   });
 });
 
