@@ -179,9 +179,12 @@ npm run build                        # dist/ に1つのサイトとしてまと�
 市民開発者がポータルの申請フォーム（`/submit/?pr=<PR番号>`）から申請すると、API（`/api/pr-submit/<PR番号>`）が
 GitHub App の権限で PR 本文の「部内テスト」「申請者の確認」欄を記入し、下書きを解除（Ready for review）します。
 App が操作するので、AI担当（CODEOWNERS）には通常どおりレビュー依頼の通知・メールが届きます。
+ただし GitHub の制限で、GitHub App からは下書きを解除できない（Resource not accessible by integration）ため、その場合は
+App が CODEOWNERS に**レビュー依頼**を出し、PR にその旨のコメントを残します（PR は下書きのまま）。
+AI担当は、内容を確認したら PR の下の「**Ready for review**」を押してから承認・マージします（押すと「部内テストの申告」などの自動チェックが動く）。
 1. GitHub の組織「Midac-Holdings」→「Settings → Developer settings → GitHub Apps → New GitHub App」
    - 名前：例 `midac-citizen-submit`／Homepage URL：ポータルの URL／Webhook：**Active のチェックを外す**
-   - Repository permissions：**Pull requests：Read and write** と **Contents：Read and write**（下書きの解除に必要）。Metadata：Read-only は自動。ほかは No access
+   - Repository permissions：**Pull requests：Read and write**、**Contents：Read-only**（CODEOWNERS を読むため）。Metadata：Read-only は自動。ほかは No access
    - Where can this GitHub App be installed?：Only on this account
 2. 作成後、「Generate a private key」で秘密鍵（.pem）をダウンロードし、App ID を控える
 3. 「Install App」→ Midac-Holdings →「Only select repositories」で `citizen-dev-platform` だけを選ぶ

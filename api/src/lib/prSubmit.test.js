@@ -8,6 +8,7 @@ import {
   handlePrInfo,
   handlePrSubmit,
   normalizePem,
+  ownersFromCodeowners,
   normalizeSubmission,
   parseRequirements,
   readGitHubConfig,
@@ -68,7 +69,7 @@ const pr = (over = {}) => ({
 });
 
 /** GitHub API の偽物。呼ばれた内容を calls に記録する */
-function fakeGitHub({ prData = pr(), files = ['apps/bm/meeting-room/src/App.tsx', 'package-lock.json'], gqlErrors = null } = {}) {
+function fakeGitHub({ prData = pr(), files = ['apps/bm/meeting-room/src/App.tsx', 'package-lock.json'], gqlErrors = null, extraComments = [], codeowners = '# AI担当\n* @jnxjent\n' } = {}) {
   const calls = [];
   const fetchFn = async (url, opts) => {
     const path = url.replace('https://api.github.com', '');
@@ -80,8 +81,11 @@ function fakeGitHub({ prData = pr(), files = ['apps/bm/meeting-room/src/App.tsx'
     if (path === `/repos/${REPO}/pulls/7` && method === 'GET') return json(prData);
     if (path === `/repos/${REPO}/pulls/7` && method === 'PATCH') return json({ ...prData, body: JSON.parse(opts.body).body });
     if (path.startsWith(`/repos/${REPO}/pulls/7/files`)) return json(files.map((filename) => ({ filename })));
+    if (path.startsWith(`/repos/${REPO}/issues/7/comments`) && method === 'POST') return json({ id: 1 }, 201);
+    if (path === `/repos/${REPO}/contents/.github/CODEOWNERS`) return json({ content: Buffer.from(codeowners).toString('base64') });
+    if (path === `/repos/${REPO}/pulls/7/requested_reviewers`) return json({}, 201);
     if (path.startsWith(`/repos/${REPO}/issues/7/comments`)) {
-      return json([{ body: '<!-- preview1-url -->\n**プレビュー1**\n\n- https://x-7.azurestaticapps.net/bm/meeting-room/\n\nコミット：`abc1234`' }]);
+      return json([...extraComments, { body: '<!-- preview1-url -->\n**プレビュー1**\n\n- https://x-7.azurestaticapps.net/bm/meeting-room/\n\nコミット：`abc1234`' }]);
     }
     if (path === '/graphql') return json(gqlErrors ? { errors: gqlErrors } : { data: { markPullRequestReadyForReview: { pullRequest: { isDraft: false } } } });
     return json({ message: 'Not Found' }, 404);
@@ -187,6 +191,7 @@ describe('PR 申請：API', () => {
     expect(r.jsonBody).toMatchObject({
       number: 7,
       draft: true,
+      submitted: false,
       submittable: true,
       app: { dept: 'bm', app: 'meeting-room' },
       previewUrl: 'https://x-7.azurestaticapps.net/bm/meeting-room/',
@@ -201,7 +206,10 @@ describe('PR 申請：API', () => {
     const { fetchFn, calls } = fakeGitHub();
     const logs = [];
     const r = await handlePrSubmit({ principalHeader: principal(), prNumber: '7', body: FORM, env, fetchFn, log: (m) => logs.push(m) });
-    expect(r).toEqual({ status: 200, jsonBody: { ok: true, number: 7, url: `https://github.com/${REPO}/pull/7` } });
+    expect(r).toEqual({ status: 200, jsonBody: { ok: true, number: 7, url: `https://github.com/${REPO}/pull/7`, mode: 'ready' } });
+    // 申請済みの印のコメントを残す（レビュー依頼は GitHub が自動で出すので、App からは出さない）
+    expect(calls.find((c) => c.method === 'POST' && c.path.endsWith('/issues/7/comments')).body.body).toMatch(/^<!-- portal-submitted -->/);
+    expect(calls.some((c) => c.path.endsWith('/requested_reviewers'))).toBe(false);
     const patch = calls.findIndex((c) => c.method === 'PATCH');
     const gql = calls.findIndex((c) => c.path === '/graphql');
     expect(patch).toBeGreaterThan(-1);
@@ -234,14 +242,40 @@ describe('PR 申請：API', () => {
     }
   });
 
-  it('POST：下書きの解除に失敗したら 502', async () => {
-    const { fetchFn } = fakeGitHub({ gqlErrors: [{ message: 'Resource not accessible by integration' }] });
-    const logs = [];
-    const r = await handlePrSubmit({ principalHeader: principal(), prNumber: '7', body: FORM, env, fetchFn, log: (m) => logs.push(m) });
+  it('POST：App で下書きを解除できないときは、CODEOWNERS（作成者を除く）にレビュー依頼を出す', async () => {
+    const { fetchFn, calls } = fakeGitHub({
+      gqlErrors: [{ message: 'Resource not accessible by integration' }],
+      codeowners: '# 承認者\n* @jnxjent @jentjentjent @Midac-Holdings/team\n',
+      prData: pr({ user: { login: 'jentjentjent' } }),
+    });
+    const r = await handlePrSubmit({ principalHeader: principal(), prNumber: '7', body: FORM, env, fetchFn });
+    expect(r.status).toBe(200);
+    expect(r.jsonBody.mode).toBe('review');
+    expect(calls.find((c) => c.path.endsWith('/requested_reviewers')).body).toEqual({ reviewers: ['jnxjent'] });
+    expect(calls.find((c) => c.method === 'POST' && c.path.endsWith('/issues/7/comments')).body.body).toContain('Ready for review」を押してから承認');
+  });
+
+  it('POST：そのほかの理由で下書きの解除に失敗したら 502（理由を表示）', async () => {
+    const { fetchFn } = fakeGitHub({ gqlErrors: [{ message: 'Pull request is closed' }] });
+    const r = await handlePrSubmit({ principalHeader: principal(), prNumber: '7', body: FORM, env, fetchFn });
     expect(r.status).toBe(502);
-    expect(logs.join()).toContain('Resource not accessible by integration');
-    expect(r.jsonBody.error).toContain('Contents：Read and write');
-    expect(r.jsonBody.error).toContain('Resource not accessible by integration');
+    expect(r.jsonBody.error).toContain('Pull request is closed');
+  });
+
+  it('申請フォームの印のコメントがあれば申請済み（もう一度は申請できない）', async () => {
+    const extraComments = [{ body: '<!-- portal-submitted -->\n申請されました' }];
+    const info = await handlePrInfo({ principalHeader: principal(), prNumber: '7', env, fetchFn: fakeGitHub({ extraComments }).fetchFn });
+    expect(info.jsonBody).toMatchObject({ draft: true, submitted: true, submittable: false });
+    resetTokenCache();
+    const { fetchFn, calls } = fakeGitHub({ extraComments });
+    const r = await handlePrSubmit({ principalHeader: principal(), prNumber: '7', body: FORM, env, fetchFn });
+    expect(r.status).toBe(409);
+    expect(calls.some((c) => c.method === 'PATCH')).toBe(false);
+  });
+
+  it('CODEOWNERS の「*」の行から、ユーザー名だけを読む', () => {
+    expect(ownersFromCodeowners('# x\n/docs/ @a\n* @jnxjent @org/team # 承認者\n')).toEqual(['jnxjent']);
+    expect(ownersFromCodeowners('')).toEqual([]);
   });
 
   it('存在しない PR は 404', async () => {

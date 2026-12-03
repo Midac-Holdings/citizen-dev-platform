@@ -8,6 +8,7 @@ const INFO: PrInfo = {
   title: '会議室予約',
   url: 'https://github.com/Midac-Holdings/citizen-dev-platform/pull/32',
   draft: true,
+  submitted: false,
   submittable: true,
   problem: '',
   app: { dept: 'bm', app: 'meeting-room' },
@@ -124,7 +125,7 @@ describe('「アプリを申請する」ページ', () => {
 
   it('申請済みならフォームを出さない', async () => {
     openWith('?pr=32');
-    mockFetch({ ...INFO, draft: false, submittable: false });
+    mockFetch({ ...INFO, submitted: true, submittable: false });
     render(<SubmitPage />);
     expect(await screen.findByText('この申請は、すでに AI担当に届いています。')).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'AI担当に申請する' })).not.toBeInTheDocument();

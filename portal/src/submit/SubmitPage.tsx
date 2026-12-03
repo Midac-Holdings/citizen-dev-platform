@@ -7,6 +7,8 @@ export interface PrInfo {
   title: string;
   url: string;
   draft: boolean;
+  /** 申請済み（下書きが解除された、または申請フォームから AI担当にレビュー依頼を出した） */
+  submitted: boolean;
   submittable: boolean;
   problem: string;
   app: { dept: string; app: string } | null;
@@ -200,7 +202,7 @@ export default function SubmitPage() {
                 </p>
                 <p className="hint">申請後に直したくなったときは、Claude Code に伝えれば直せます（AI担当にも伝わります）。</p>
               </section>
-            ) : !info.draft ? (
+            ) : info.submitted ? (
               <p className="done" role="status">
                 この申請は、すでに AI担当に届いています。
               </p>
