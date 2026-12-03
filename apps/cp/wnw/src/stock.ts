@@ -1,10 +1,21 @@
-// 当社（㈱ミダックホールディングス、証券コード 6564）の株価（日々の終値）を、
+// 当社（㈱ミダックホールディングス）・同業他社の株価と日経平均（日々の終値）を、
 // Yahoo!ファイナンスの「時系列」ページから、基盤の読み取り API 経由で読む（読むだけ）。
 // ブラウザから Yahoo!ファイナンスを直接読むことはできないので、必ず /api/read/cp-wnw を使う。
 
-export const CODE = '6564';
-export const QUOTE_URL = `https://finance.yahoo.co.jp/quote/${CODE}.T`;
-export const HISTORY_URL = `${QUOTE_URL}/history`;
+/** code：Yahoo!ファイナンスでの銘柄の番号（株は「証券コード.T」、日経平均は「998407.O」） */
+export type Company = { code: string; name: string; short: string; label: string; own?: boolean };
+
+/** 表示する会社・指数（先頭が当社） */
+export const COMPANIES: Company[] = [
+  { code: '6564.T', name: '㈱ミダックホールディングス', short: 'ミダック', label: '証券コード 6564', own: true },
+  { code: '9336.T', name: '大栄環境㈱', short: '大栄環境', label: '証券コード 9336' },
+  { code: '9793.T', name: '㈱ダイセキ', short: 'ダイセキ', label: '証券コード 9793' },
+  { code: '9247.T', name: 'TREホールディングス㈱', short: 'TRE', label: '証券コード 9247' },
+  { code: '998407.O', name: '日経平均株価', short: '日経平均', label: '指数' },
+];
+
+export const quoteUrl = (code: string) => `https://finance.yahoo.co.jp/quote/${code}`;
+export const historyUrl = (code: string) => `${quoteUrl(code)}/history`;
 export const READ_API = '/api/read/cp-wnw';
 
 /** 1ページに並ぶ行数（Yahoo!ファイナンスの時系列ページは 20 行ずつ） */
@@ -49,10 +60,10 @@ export function filterPeriod(points: PricePoint[], period: PeriodKey, today: str
 }
 
 /** 時系列ページの URL（6か月前〜今日、日足、page ページ目） */
-export function historyPageUrl(today: string, page: number): string {
+export function historyPageUrl(code: string, today: string, page: number): string {
   const from = periodStart('6m', today).replace(/-/g, '');
   const to = today.replace(/-/g, '');
-  return `${HISTORY_URL}?from=${from}&to=${to}&timeFrame=d&page=${page}`;
+  return `${historyUrl(code)}?from=${from}&to=${to}&timeFrame=d&page=${page}`;
 }
 
 /** 「2026年12月2日」「2026/12/2」「2026-12-02」などを YYYY-MM-DD に */
@@ -188,12 +199,13 @@ export type History = {
  * すでに読んだ分（prev）があれば、その続きのページから読む。
  */
 export async function loadHistory(opts: {
+  code: string;
   since: string;
   today: string;
   prev?: History | null;
   fetchFn?: typeof fetch;
 }): Promise<History> {
-  const { since, today, fetchFn = fetch } = opts;
+  const { code, since, today, fetchFn = fetch } = opts;
   const prev = opts.prev ?? null;
   const byDate = new Map<string, PricePoint>((prev?.points ?? []).map((p) => [p.date, p]));
   let pages = prev?.pages ?? 0;
@@ -203,7 +215,7 @@ export async function loadHistory(opts: {
 
   while (!complete && pages < MAX_PAGES && (byDate.size === 0 || oldest() > since)) {
     const page = pages + 1;
-    const r = await readPage(historyPageUrl(today, page), fetchFn);
+    const r = await readPage(historyPageUrl(code, today, page), fetchFn);
     const rows = parseHistory(r.body);
     pages = page;
     if (page === 1) fetchedAt = r.fetchedAt;

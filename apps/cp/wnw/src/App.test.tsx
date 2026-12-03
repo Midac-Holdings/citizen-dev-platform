@@ -57,6 +57,37 @@ describe('App', () => {
     expect(screen.getByRole('button', { name: '6か月' })).toHaveAttribute('aria-pressed', 'true');
   });
 
+  it('タイトルは「株価ウォッチャー」', () => {
+    render(<App fetchFn={fakeFetch(rows)} now={now} />);
+    expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('株価ウォッチャー');
+    expect(screen.getByRole('heading', { name: /ミダックホールディングス/ })).toBeInTheDocument();
+  });
+
+  it('会社を切り替えると、その会社の株価を読む（読んだ会社は覚えておく）', async () => {
+    const f = fakeFetch(rows);
+    render(<App fetchFn={f} now={now} />);
+    await load();
+    await screen.findByText('終値の推移（1か月）');
+    expect(f.calls.every((c) => c.includes(encodeURIComponent('/quote/6564.T/')))).toBe(true);
+    const n = f.calls.length;
+    await userEvent.click(screen.getByRole('button', { name: '日経平均' }));
+    await screen.findByRole('heading', { name: /日経平均株価/ });
+    await screen.findByText('終値の推移（1か月）');
+    expect(f.calls.length).toBeGreaterThan(n);
+    expect(f.calls.slice(n).every((c) => c.includes(encodeURIComponent('/quote/998407.O/')))).toBe(true);
+    for (const name of ['大栄環境', 'ダイセキ', 'TRE']) {
+      await userEvent.click(screen.getByRole('button', { name }));
+      expect(await screen.findByText('日々の終値（1か月）')).toBeInTheDocument();
+    }
+    expect(f.calls.some((c) => c.includes(encodeURIComponent('/quote/9336.T/')))).toBe(true);
+    expect(f.calls.some((c) => c.includes(encodeURIComponent('/quote/9793.T/')))).toBe(true);
+    expect(f.calls.some((c) => c.includes(encodeURIComponent('/quote/9247.T/')))).toBe(true);
+    const m = f.calls.length;
+    await userEvent.click(screen.getByRole('button', { name: /ミダック/ }));
+    await screen.findByText('日々の終値（1か月）');
+    expect(f.calls.length).toBe(m); // 読み込み済みなので読み直さない
+  });
+
   it('読み取りに失敗したら、理由を表示する', async () => {
     render(<App fetchFn={fakeFetch([], { fail: { status: 403, error: '読めません' } })} now={now} />);
     await load();

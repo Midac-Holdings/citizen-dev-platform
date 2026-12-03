@@ -38,7 +38,7 @@ describe('期間', () => {
     expect(filterPeriod(rows, '6m', TODAY)[0].date).toBe('2026-06-04');
   });
   it('時系列ページの URL', () => {
-    expect(historyPageUrl(TODAY, 2)).toBe('https://finance.yahoo.co.jp/quote/6564.T/history?from=20260603&to=20261203&timeFrame=d&page=2');
+    expect(historyPageUrl('6564.T', TODAY, 2)).toBe('https://finance.yahoo.co.jp/quote/6564.T/history?from=20260603&to=20261203&timeFrame=d&page=2');
   });
 });
 
@@ -62,6 +62,13 @@ describe('時系列ページの読み取り', () => {
       { date: '2026-12-02', close: 1050 },
     ]);
   });
+  it('日経平均の表（出来高・調整後終値の列がない）も読む', () => {
+    const html =
+      '<table><tr><th>日付</th><th>始値</th><th>高値</th><th>安値</th><th>終値</th></tr>' +
+      '<tr><th>2026年12月3日</th><td>50,100.10</td><td>50,300.00</td><td>49,900.00</td><td>50,212.34</td></tr></table>';
+    expect(parseHistory(html)).toEqual([{ date: '2026-12-03', close: 50212.34 }]);
+    expect(historyPageUrl('998407.O', TODAY, 1)).toContain('/quote/998407.O/history?');
+  });
   it('関係のないページからは何も読まない', () => {
     expect(parseHistory('<html><body><table><tr><th>名前</th></tr></table></body></html>')).toEqual([]);
   });
@@ -70,7 +77,7 @@ describe('時系列ページの読み取り', () => {
 describe('読み込み', () => {
   it('1か月なら必要なページだけ読む', async () => {
     const f = fakeFetch(makeRows(TODAY, 125));
-    const h = await loadHistory({ since: periodStart('1m', TODAY), today: TODAY, fetchFn: f });
+    const h = await loadHistory({ code: '6564.T', since: periodStart('1m', TODAY), today: TODAY, fetchFn: f });
     expect(f.calls).toHaveLength(2);
     expect(f.calls[0].startsWith(`${READ_API}?url=`)).toBe(true);
     expect(h.points[0].date).toBe(TODAY);
@@ -78,19 +85,19 @@ describe('読み込み', () => {
   });
   it('続きから6か月分を読み、データが尽きたら止める', async () => {
     const f = fakeFetch(makeRows(TODAY, 125));
-    const h1 = await loadHistory({ since: periodStart('1w', TODAY), today: TODAY, fetchFn: f });
+    const h1 = await loadHistory({ code: '6564.T', since: periodStart('1w', TODAY), today: TODAY, fetchFn: f });
     expect(f.calls).toHaveLength(1);
-    const h2 = await loadHistory({ since: periodStart('6m', TODAY), today: TODAY, prev: h1, fetchFn: f });
+    const h2 = await loadHistory({ code: '6564.T', since: periodStart('6m', TODAY), today: TODAY, prev: h1, fetchFn: f });
     expect(f.calls).toHaveLength(7);
     expect(h2.points).toHaveLength(125);
     expect(h2.complete).toBe(true);
   });
   it('読み取り API のエラーを伝える', async () => {
     const f = fakeFetch([], { fail: { status: 429, error: '読み取りの回数が多すぎます。1分ほど待ってから試してください' } });
-    await expect(loadHistory({ since: '2026-11-26', today: TODAY, fetchFn: f })).rejects.toThrow('回数が多すぎます');
+    await expect(loadHistory({ code: '6564.T', since: '2026-11-26', today: TODAY, fetchFn: f })).rejects.toThrow('回数が多すぎます');
   });
   it('株価が読み取れないページなら、その旨を伝える', async () => {
     const f = fakeFetch([]);
-    await expect(loadHistory({ since: '2026-11-26', today: TODAY, fetchFn: f })).rejects.toThrow('形式が変わった');
+    await expect(loadHistory({ code: '6564.T', since: '2026-11-26', today: TODAY, fetchFn: f })).rejects.toThrow('形式が変わった');
   });
 });

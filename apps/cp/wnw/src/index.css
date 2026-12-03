@@ -53,3 +53,8 @@ th, td { text-align: left; padding: 8px 6px; border-bottom: 1px solid var(--line
 thead th { position: sticky; top: 0; background: #fff; color: var(--muted); font-weight: 600; }
 .r { text-align: right; }
 a { color: var(--blue); }
+.companies { display: flex; flex-wrap: wrap; gap: 6px; }
+.companies button { flex: 1 1 auto; padding: 8px 10px; border-radius: 999px; background: #e8f1fa; color: var(--blue); font-size: 0.9rem; }
+.companies button.on { background: var(--blue); color: #fff; }
+.companies small { font-weight: 600; font-size: 0.75rem; }
+.company { margin: 0; font-size: 1.05rem; display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px; }

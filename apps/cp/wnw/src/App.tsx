@@ -1,6 +1,6 @@
 import { useRef, useState } from 'react';
 import Chart from './Chart';
-import { CODE, filterPeriod, HISTORY_URL, loadHistory, periodStart, PERIODS, todayJst, type History, type PeriodKey } from './stock';
+import { COMPANIES, filterPeriod, historyUrl, loadHistory, periodStart, PERIODS, todayJst, type History, type PeriodKey } from './stock';
 
 type Props = { fetchFn?: typeof fetch; now?: () => Date };
 
@@ -21,20 +21,25 @@ const fmtTime = (iso: string) => {
 
 export default function App({ fetchFn, now = systemNow }: Props) {
   const [period, setPeriod] = useState<PeriodKey>('1m');
-  const [history, setHistory] = useState<History | null>(null);
+  const [code, setCode] = useState(COMPANIES[0].code);
+  // 会社ごとに、読み込んだデータを覚えておく（ページを閉じると消える）
+  const [histories, setHistories] = useState<Record<string, History>>({});
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
   const busy = useRef(false);
 
-  const load = async (p: PeriodKey, prev: History | null) => {
+  const history = histories[code] ?? null;
+  const company = COMPANIES.find((c) => c.code === code)!;
+
+  const load = async (c: string, p: PeriodKey, prev: History | null) => {
     if (busy.current) return;
     busy.current = true;
     setLoading(true);
     setError('');
     try {
       const today = todayJst(now());
-      const h = await loadHistory({ since: periodStart(p, today), today, prev, fetchFn: fetchFn ?? fetch });
-      setHistory(h);
+      const h = await loadHistory({ code: c, since: periodStart(p, today), today, prev, fetchFn: fetchFn ?? fetch });
+      setHistories((all) => ({ ...all, [c]: h }));
     } catch (e) {
       setError(e instanceof Error ? e.message : '読み取りに失敗しました。');
     } finally {
@@ -46,7 +51,14 @@ export default function App({ fetchFn, now = systemNow }: Props) {
   const choose = (p: PeriodKey) => {
     setPeriod(p);
     // すでに読み込んでいて、長い期間に切り替えたときは、足りない分だけ続きを読む
-    if (history) void load(p, history);
+    if (history) void load(code, p, history);
+  };
+
+  const chooseCompany = (c: string) => {
+    setCode(c);
+    setError('');
+    // 一度「株価を読み込む」を押したあとは、会社を切り替えたら、その会社の株価を読む
+    if (Object.keys(histories).length > 0) void load(c, period, histories[c] ?? null);
   };
 
   const today = todayJst(now());
@@ -71,11 +83,30 @@ export default function App({ fetchFn, now = systemNow }: Props) {
       <p className="notice">このアプリはデータを保存しません（開くたびに Yahoo!ファイナンスから読み込みます）。</p>
       <header className="header">
         <a className="back" href="/">← ポータルに戻る</a>
-        <h1>📈 当社株価ウォッチャー</h1>
-        <p className="lead">㈱ミダックホールディングス（証券コード {CODE}）の、日々の終値を表とグラフで確認できます。</p>
+        <h1>📈 株価ウォッチャー</h1>
+        <p className="lead">当社・同業他社（大栄環境・ダイセキ・TRE）の株価と日経平均の、日々の終値を表とグラフで確認できます。</p>
       </header>
       <main className="main">
         <section className="card summary" aria-live="polite">
+          <div className="companies" role="group" aria-label="会社">
+            {COMPANIES.map((c) => (
+              <button
+                key={c.code}
+                type="button"
+                className={c.code === code ? 'on' : undefined}
+                aria-pressed={c.code === code}
+                onClick={() => chooseCompany(c.code)}
+                disabled={loading}
+              >
+                {c.short}
+                {c.own && <small>（当社）</small>}
+              </button>
+            ))}
+          </div>
+          <h2 className="company">
+            {company.name}
+            <span className="muted small">（{company.label}）</span>
+          </h2>
           {latest ? (
             <div className="latest">
               <span className="muted small">直近の終値（{fmtDate(latest.date)}）</span>
@@ -90,7 +121,7 @@ export default function App({ fetchFn, now = systemNow }: Props) {
               </div>
             </div>
           ) : (
-            <p className="muted">{loading ? '読み込み中…' : '「株価を読み込む」を押すと、Yahoo!ファイナンスから当社の株価を読み込みます。'}</p>
+            <p className="muted">{loading ? '読み込み中…' : '「株価を読み込む」を押すと、Yahoo!ファイナンスから選んだ会社の株価を読み込みます。'}</p>
           )}
           <div className="periods" role="group" aria-label="期間">
             {PERIODS.map((x) => (
@@ -106,13 +137,13 @@ export default function App({ fetchFn, now = systemNow }: Props) {
               </button>
             ))}
           </div>
-          <button type="button" onClick={() => void load(period, null)} disabled={loading}>
+          <button type="button" onClick={() => void load(code, period, null)} disabled={loading}>
             {loading ? '読み込み中…' : history ? '最新の株価を読み込む' : '株価を読み込む'}
           </button>
           {history && (
             <p className="muted small">
               取得：{fmtTime(history.fetchedAt)}（出典：
-              <a href={HISTORY_URL} target="_blank" rel="noopener noreferrer">
+              <a href={historyUrl(code)} target="_blank" rel="noopener noreferrer">
                 Yahoo!ファイナンス
               </a>
               ）
@@ -186,6 +217,7 @@ export default function App({ fetchFn, now = systemNow }: Props) {
           <h2>使い方・ご注意</h2>
           <ul className="muted small help">
             <li>「株価を読み込む」を押すと、Yahoo!ファイナンスの時系列データから終値を読み込みます。</li>
+            <li>上の「ミダック」「大栄環境」「ダイセキ」「TRE」「日経平均」で、見る会社を切り替えられます。</li>
             <li>「1週間」「1か月」「6か月」で、表とグラフの期間を切り替えられます。</li>
             <li>グラフに指を置く（マウスを重ねる）と、その日の終値が表示されます。</li>
             <li>取引時間中は、当日の値がまだ確定していないことがあります。</li>
