@@ -1,6 +1,6 @@
 import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import CreatePage from './CreatePage';
 import { EMPTY, buildMembersNotice, buildRequest, parseMembers, requirementsSection, roleFor, validate, type Requirements } from './requirements';
 
@@ -82,6 +82,23 @@ describe('利用者を限るアプリ（メールアドレス）', () => {
 
   it('全社員なら access は authenticated', () => {
     expect(buildRequest({ ...filled, access: '全社員' })).toContain('access は ["authenticated"]');
+  });
+});
+
+describe('AI担当への連絡（画面）', () => {
+  it('利用者を限るアプリは、設定の宛先で Outlook・メールアプリを開くリンクを出す', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify({ membersNoticeTo: 'apps@midac.jp', editable: true }), { status: 200 })));
+    localStorage.setItem('portal.create.draft', JSON.stringify(filled));
+    const user = userEvent.setup();
+    render(<CreatePage />);
+    await user.click(screen.getByRole('button', { name: 'Claude Code への依頼文を作る' }));
+    expect(await screen.findByText('宛先：apps@midac.jp')).toBeInTheDocument();
+    const outlook = new URL(screen.getByRole('link', { name: 'Outlook で開く' }).getAttribute('href')!);
+    expect(outlook.searchParams.get('to')).toBe('apps@midac.jp');
+    expect(outlook.searchParams.get('body')).toContain('bm_members=yamada@midac.jp');
+    expect(screen.getByRole('link', { name: 'メールアプリで開く' }).getAttribute('href')).toMatch(/^mailto:apps%40midac\.jp\?subject=/);
+    localStorage.clear();
+    vi.unstubAllGlobals();
   });
 });
 

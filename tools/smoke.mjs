@@ -29,6 +29,10 @@ const server = createServer((req, res) => {
     res.setHeader('Content-Type', 'application/json');
     return res.end(JSON.stringify({ clientPrincipal: { userId: 'smoke', userDetails: 'smoke-test', userRoles: ['anonymous', ...allRoles] } }));
   }
+  if (url.pathname === '/api/settings') {
+    res.setHeader('Content-Type', 'application/json');
+    return res.end(JSON.stringify({ membersNoticeTo: '', editable: true }));
+  }
   let file = normalize(join(dist, decodeURIComponent(url.pathname)));
   if (!file.startsWith(dist)) return res.writeHead(400).end();
   if (existsSync(file) && statSync(file).isDirectory()) file = join(file, 'index.html');
