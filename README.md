@@ -187,7 +187,8 @@ App が操作するので、AI担当（CODEOWNERS）には通常どおりレビ�
 3. 「Install App」→ Midac-Holdings →「Only select repositories」で `citizen-dev-platform` だけを選ぶ
 4. Static Web Apps（と App Service）の「環境変数」に設定する（コードやリポジトリには書かない）：
    - `GITHUB_APP_ID`：App ID
-   - `GITHUB_APP_PRIVATE_KEY`：.pem ファイルの中身（全体。改行は `\n` に置き換えて1行にしてもよい）
+   - `GITHUB_APP_PRIVATE_KEY`：.pem ファイルの中身（`-----BEGIN` から `-----END …-----` まで全体。貼ったときに改行が空白に変わっても読める）
+   - うまくいかないときは、申請フォームに「管理者向け：…」として原因（鍵を読めない／App の取り違え／未インストール／権限不足）が出る
 5. ダウンロードした .pem は、設定後に PC から削除する
 
 申請フォームを開けるのはログインした人（静的 Web アプリではテスト担当）だけです。誰が申請したかは PR（公開）には書かず、
