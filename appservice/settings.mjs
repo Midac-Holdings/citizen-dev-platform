@@ -21,6 +21,18 @@ export function createSettingsStore({ file = null, defaults = {}, log = () => {}
     get() {
       return { membersNoticeTo: typeof saved.membersNoticeTo === 'string' ? saved.membersNoticeTo : (defaults.membersNoticeTo ?? '') };
     },
+    /** アーカイブしたアプリ（id → { at: アーカイブした日時 }） */
+    archived() {
+      const a = saved.archivedApps;
+      return a && typeof a === 'object' && !Array.isArray(a) ? { ...a } : {};
+    },
+    /** アプリをアーカイブする（on=false で元に戻す） */
+    setArchived(id, on) {
+      const next = this.archived();
+      if (on) next[id] = next[id] ?? { at: new Date().toISOString() };
+      else delete next[id];
+      this.set({ archivedApps: next });
+    },
     set(patch) {
       saved = { ...saved, ...patch, updatedAt: new Date().toISOString() };
       if (!file) return;

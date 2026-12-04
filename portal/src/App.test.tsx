@@ -52,6 +52,17 @@ describe('ログインした利用者（Azure Static Web Apps）', () => {
   });
 });
 
+describe('アーカイブしたアプリ', () => {
+  const appservice = () =>
+    Promise.resolve<ViewerState>({ mode: 'swa', host: 'appservice', viewer: { id: 'u1', displayName: 'taro', roles: ['authenticated'], source: 'swa' } });
+  it('App Service では、アーカイブしたアプリのカードを出さない', async () => {
+    const status = () => Promise.resolve({ editable: true, archived: [{ id: 'bm-meeting-room', at: '' }] });
+    render(<App apps={fixtureApps} loadViewer={appservice} loadAppStatus={status} />);
+    await screen.findByText(/として表示中：1件/);
+    expect(await cardNames()).toEqual(['備品申請']);
+  });
+});
+
 describe('ローカル開発（デモ利用者）', () => {
   it('利用者を切り替えると表示が変わる', async () => {
     render(<App apps={fixtureApps} loadViewer={demo} />);

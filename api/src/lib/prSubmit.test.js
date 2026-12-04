@@ -5,6 +5,7 @@ import {
   applySubmission,
   checkPr,
   createAppJwt,
+  handleDevStatus,
   handlePrInfo,
   handlePrSubmit,
   normalizePem,
@@ -13,7 +14,9 @@ import {
   parseRequirements,
   readGitHubConfig,
   replaceSection,
+  resetDevStatusCache,
   resetTokenCache,
+  reviewStateOf,
 } from './prSubmit.js';
 
 const { privateKey, publicKey } = generateKeyPairSync('rsa', { modulusLength: 2048 });
@@ -282,5 +285,61 @@ describe('PR 申請：API', () => {
     const { fetchFn } = fakeGitHub();
     const r = await handlePrInfo({ principalHeader: principal(), prNumber: '8', env, fetchFn });
     expect(r.status).toBe(404);
+  });
+});
+
+describe('管理画面：開発の状況', () => {
+  const gh = () => {
+    const calls = [];
+    const json = (d) => new Response(JSON.stringify(d), { status: 200 });
+    const files = { 7: ['apps/bm/meeting-room/a.ts', 'package-lock.json'], 8: ['apps/cp/x/a.ts'], 9: ['portal/src/a.ts'], 32: ['apps/cp/wnw/a.ts'], 33: ['tools/a.mjs'] };
+    const fetchFn = async (url) => {
+      const path = url.replace('https://api.github.com', '');
+      calls.push(path);
+      if (path === `/repos/${REPO}/installation`) return json({ id: 99 });
+      if (path === '/app/installations/99/access_tokens') return json({ token: 't', expires_at: new Date(Date.now() + 3600e3).toISOString() });
+      if (path.startsWith(`/repos/${REPO}/pulls?state=open`)) return json([pr(), pr({ number: 8, draft: false, title: 'X', body: '' }), pr({ number: 9, title: '基盤' })]);
+      if (path.startsWith(`/repos/${REPO}/pulls?state=closed`))
+        return json([
+          { number: 33, merged_at: '2026-12-02T00:00:00Z', title: '基盤', body: '' },
+          { number: 32, merged_at: '2026-12-01T00:00:00Z', title: '株価', body: BODY.replace('会議室予約', '株価ウォッチャー'), html_url: 'u32' },
+          { number: 31, merged_at: null, title: '閉じた' },
+        ]);
+      let m;
+      if ((m = path.match(/\/pulls\/(\d+)\/files/))) return json(files[m[1]].map((filename) => ({ filename })));
+      if (path.match(/\/issues\/\d+\/comments/)) return json([]);
+      if ((m = path.match(/\/pulls\/(\d+)\/reviews/))) return json(m[1] === '8' ? [{ user: { login: 'j' }, state: 'APPROVED' }] : []);
+      return new Response('{}', { status: 404 });
+    };
+    return { fetchFn, calls };
+  };
+
+  beforeEach(() => resetDevStatusCache());
+
+  it('アプリの PR だけを、開発中（下書き）・申請中に分け、最近のリリースを並べる。1分は使い回す', async () => {
+    const { fetchFn, calls } = gh();
+    const r = await handleDevStatus({ principalHeader: principal(['authenticated', 'portal_admin']), env, fetchFn });
+    expect(r.status).toBe(200);
+    expect(r.jsonBody.open.map((p) => [p.number, p.stage, p.review, p.appName])).toEqual([
+      [7, 'developing', 'none', '会議室予約'],
+      [8, 'submitted', 'approved', 'X'],
+    ]);
+    expect(r.jsonBody.recentlyReleased).toEqual([{ number: 32, title: '株価', url: 'u32', app: { dept: 'cp', app: 'wnw' }, appName: '株価ウォッチャー', mergedAt: '2026-12-01T00:00:00Z' }]);
+    const n = calls.length;
+    await handleDevStatus({ principalHeader: principal(['authenticated', 'portal_admin']), env, fetchFn });
+    expect(calls.length).toBe(n);
+  });
+
+  it('管理者だけ。設定がなければ知らせる', async () => {
+    expect((await handleDevStatus({ principalHeader: principal(), env, fetchFn: gh().fetchFn })).status).toBe(403);
+    expect((await handleDevStatus({ principalHeader: null, env, fetchFn: gh().fetchFn })).status).toBe(401);
+    expect((await handleDevStatus({ principalHeader: principal(['authenticated', 'portal_admin']), env: {}, fetchFn: gh().fetchFn })).status).toBe(503);
+  });
+
+  it('レビューの結果は、人ごとの最後のレビューで判断する', () => {
+    expect(reviewStateOf([])).toBe('none');
+    expect(reviewStateOf([{ user: { login: 'a' }, state: 'CHANGES_REQUESTED' }, { user: { login: 'a' }, state: 'APPROVED' }])).toBe('approved');
+    expect(reviewStateOf([{ user: { login: 'a' }, state: 'APPROVED' }, { user: { login: 'b' }, state: 'CHANGES_REQUESTED' }])).toBe('changes_requested');
+    expect(reviewStateOf([{ user: { login: 'a' }, state: 'COMMENTED' }])).toBe('none');
   });
 });

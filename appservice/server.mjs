@@ -11,7 +11,7 @@ import { dirname, join } from 'node:path';
 import { handleExtract } from '../api/src/lib/taskuri.js';
 import { handleRead } from '../api/src/lib/readProxy.js';
 import { handleAiExtract } from '../api/src/lib/aiExtract.js';
-import { handlePrInfo, handlePrSubmit } from '../api/src/lib/prSubmit.js';
+import { handleDevStatus, handlePrInfo, handlePrSubmit } from '../api/src/lib/prSubmit.js';
 import { createHandler } from './app.mjs';
 import { parseRoleMembers } from './principal.mjs';
 import { createUsageStore } from './usage.mjs';
@@ -74,6 +74,7 @@ const handler = createHandler({
     aiExtract: ({ appId, principalHeader, body }) => handleAiExtract({ appId, principalHeader, body, allowlist: aiAllowlist, env: process.env, log }),
     prInfo: ({ prNumber, principalHeader }) => handlePrInfo({ prNumber, principalHeader, env: process.env, log }),
     prSubmit: ({ prNumber, principalHeader, body }) => handlePrSubmit({ prNumber, principalHeader, body, env: process.env, log }),
+    devStatus: ({ principalHeader }) => handleDevStatus({ principalHeader, env: process.env, log }),
   },
 });
 

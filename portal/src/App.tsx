@@ -11,17 +11,22 @@ import { AppCard } from './components/AppCard';
 import { BrandBar } from './components/BrandBar';
 import { RankingSection } from './components/RankingSection';
 import type { Ranking } from './ranking/loadRanking';
+import type { AppStatus } from './lib/appStatus';
 
 interface Props {
   apps?: readonly AppEntry[];
   loadViewer: () => Promise<ViewerState>;
   /** 人気ランキング（利用回数）。数える仕組みがない環境では null */
   loadRanking?: () => Promise<Ranking | null>;
+  /** アーカイブしたアプリ（App Service だけ）。カードを出さない */
+  loadAppStatus?: () => Promise<AppStatus | null>;
 }
 
 const noRanking = () => Promise.resolve(null);
 
-export default function App({ apps = portalApps, loadViewer, loadRanking = noRanking }: Props) {
+export default function App({ apps: allApps = portalApps, loadViewer, loadRanking = noRanking, loadAppStatus = noRanking }: Props) {
+  const [archived, setArchived] = useState<ReadonlySet<string>>(new Set());
+  const apps = useMemo(() => allApps.filter((a) => !archived.has(a.id)), [allApps, archived]);
   const [state, setState] = useState<ViewerState | null>(null);
   const [demoViewerId, setDemoViewerId] = useState(demoViewers[0].id);
   const [query, setQuery] = useState('');
@@ -47,6 +52,15 @@ export default function App({ apps = portalApps, loadViewer, loadRanking = noRan
       alive = false;
     };
   }, [loadRanking, rankingAvailable]);
+
+  useEffect(() => {
+    if (!rankingAvailable || state?.mode === 'demo') return;
+    let alive = true;
+    loadAppStatus().then((s) => alive && s && setArchived(new Set(s.archived.map((a) => a.id))));
+    return () => {
+      alive = false;
+    };
+  }, [loadAppStatus, rankingAvailable, state?.mode]);
 
   const viewer =
     state?.mode === 'swa'

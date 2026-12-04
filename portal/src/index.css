@@ -353,3 +353,31 @@ a.ranking__row:focus-visible { outline: 3px solid var(--brand-500); outline-offs
 .admin-table th, .admin-table td { text-align: left; vertical-align: top; padding: 8px; border-bottom: 1px solid var(--line); }
 .admin-table th { color: var(--muted); font-weight: 700; white-space: nowrap; }
 .admin-table .num { text-align: right; white-space: nowrap; }
+
+/* 管理画面：アーカイブ・削除 */
+.admin-table tr.is-archived td { color: #6b7a72; background: #f5f6f5; }
+.admin-table td.ops { white-space: nowrap; }
+.admin-table td.ops .button-link { display: block; margin: 0 0 6px; }
+.admin-table td.ops .button-link + .button-link { margin-left: 0; }
+.admin-table td.ops .button-link + .button-link { margin-left: 6px; }
+.button-link.small { padding: 4px 10px; font-size: 0.85rem; }
+.button-link.danger { color: #b3261e; border-color: #e3b5b1; }
+.admin-table tr.delete-row td { background: #fff8f7; white-space: normal; }
+.nowrap { white-space: nowrap; }
+
+/* 管理画面：開発の状況 */
+.dev-board { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
+@media (max-width: 760px) { .dev-board { grid-template-columns: 1fr; } }
+.dev-col { border-radius: 14px; padding: 12px 14px; background: #f7faf8; border-top: 4px solid var(--brand-500); min-width: 0; }
+.dev-col--developing { border-top-color: #d99a1e; }
+.dev-col--submitted { border-top-color: #2f6fd1; }
+.dev-col--released { border-top-color: var(--brand-700); }
+.dev-col h3 { margin: 0 0 4px; font-size: 1rem; display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
+.dev-count { font-size: 1.8rem; font-weight: 700; }
+.dev-col ul { list-style: none; margin: 8px 0 0; padding: 0; display: grid; gap: 8px; }
+.dev-col li { display: grid; gap: 2px; background: #fff; border-radius: 10px; padding: 8px 10px; overflow-wrap: anywhere; }
+.dev-meta { font-size: 0.8rem; color: #5d6b63; }
+.dev-badge { justify-self: start; font-size: 0.75rem; padding: 2px 8px; border-radius: 999px; background: #e8eefb; color: #23498f; }
+.dev-badge--approved { background: #e3f4ea; color: #1d6b3d; }
+.dev-badge--changes_requested { background: #fbeae8; color: #9a2a20; }
+.dev-badge--idle { background: #fff3dc; color: #8a5a00; margin-left: 6px; }

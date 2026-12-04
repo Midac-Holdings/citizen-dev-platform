@@ -17,7 +17,15 @@ export interface AdminApp {
 
 export const STATUS_LABEL: Record<AdminApp['status'], string> = { available: '公開中', preparing: '準備中' };
 
-const COLUMNS: [string, (a: AdminApp) => string | number][] = [
+/** アーカイブしたアプリの id（管理画面で変更。App Service に保存） */
+export type ArchivedSet = ReadonlySet<string>;
+const NONE: ArchivedSet = new Set();
+
+export function statusLabel(a: AdminApp, archived: ArchivedSet = NONE): string {
+  return archived.has(a.id) ? 'アーカイブ' : STATUS_LABEL[a.status];
+}
+
+const COLUMNS: [string, (a: AdminApp, archived: ArchivedSet) => string | number][] = [
   ['アプリID', (a) => a.id],
   ['① アプリ名', (a) => a.name],
   ['② 機能概要', (a) => a.request?.summary ?? ''],
@@ -29,7 +37,7 @@ const COLUMNS: [string, (a: AdminApp) => string | number][] = [
   ['部署コード', (a) => a.dept],
   ['担当部署', (a) => a.owner],
   ['カテゴリ', (a) => a.category],
-  ['状態', (a) => STATUS_LABEL[a.status]],
+  ['状態', (a, archived) => statusLabel(a, archived)],
   ['利用できるロール（設定値）', (a) => a.access.join(' ')],
   ['読むサイト', (a) => (a.readFrom ?? []).join(' ')],
 ];
@@ -42,13 +50,13 @@ function cell(v: string | number): string {
 }
 
 /** Excel でそのまま開けるように、BOM 付き UTF-8・改行は CRLF */
-export function toCsv(apps: AdminApp[]): string {
-  const rows = [COLUMNS.map(([h]) => h), ...apps.map((a) => COLUMNS.map(([, f]) => f(a)))];
+export function toCsv(apps: AdminApp[], archived: ArchivedSet = NONE): string {
+  const rows = [COLUMNS.map(([h]) => h), ...apps.map((a) => COLUMNS.map(([, f]) => f(a, archived)))];
   return '﻿' + rows.map((r) => r.map(cell).join(',')).join('\r\n') + '\r\n';
 }
 
-export function totalHours(apps: AdminApp[]): number {
-  return apps.reduce((sum, a) => sum + (a.status === 'available' ? (a.request?.hoursPerMonth ?? 0) : 0), 0);
+export function totalHours(apps: AdminApp[], archived: ArchivedSet = NONE): number {
+  return apps.reduce((sum, a) => sum + (a.status === 'available' && !archived.has(a.id) ? (a.request?.hoursPerMonth ?? 0) : 0), 0);
 }
 
 export function csvFileName(now: Date): string {

@@ -73,6 +73,30 @@ async function resolveFile(distDir, path) {
   return null;
 }
 
+/** 設定（routes）にあるアプリの id（<部署コード>-<アプリ名>）と、そのパス */
+export function appsInConfig(config) {
+  const apps = new Map();
+  for (const { route } of config.routes ?? []) {
+    const m = /^\/([a-z0-9-]+)\/([a-z0-9-]+)\/\*$/.exec(route ?? '');
+    if (m) apps.set(`${m[1]}-${m[2]}`, `/${m[1]}/${m[2]}/`);
+  }
+  return apps;
+}
+
+/** このパスが、どのアプリのページ・API か（アプリでなければ null） */
+export function appIdOfPath(path, appIds) {
+  const page = /^\/([a-z0-9-]+)\/([a-z0-9-]+)(?:\/|$)/.exec(path);
+  if (page && appIds.has(`${page[1]}-${page[2]}`)) return `${page[1]}-${page[2]}`;
+  const api = /^\/api\/(?:read\/|ai\/)?([a-z0-9-]+)(?:[/?]|$)/.exec(path);
+  if (api && appIds.has(api[1])) return api[1];
+  return null;
+}
+
+const ARCHIVED_PAGE = `<!doctype html>
+<html lang="ja"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>公開を終了しました</title>
+<style>body{font-family:system-ui,sans-serif;background:#f3fbf6;color:#1d2b24;display:grid;place-items:center;min-height:100vh;margin:0;padding:16px}main{background:#fff;border-radius:18px;padding:32px;max-width:480px;box-shadow:0 8px 24px rgba(13,79,43,.08)}a{color:#1f8a4c}</style></head>
+<body><main><h1>このアプリは公開を終了しました</h1><p>再開の予定や代わりのアプリについては、AI担当にお問い合わせください。</p><p><a href="/">ポータルに戻る</a></p></main></body></html>`;
+
 /**
  * リクエストを処理する関数を作る。
  * api: { tasukuriExtract, read, aiExtract, prInfo, prSubmit }（api/src/lib の処理。テストでは差し替える）
@@ -80,6 +104,8 @@ async function resolveFile(distDir, path) {
  */
 export function createHandler({ distDir, config, api, trustPrincipal, roleMembers = null, usage = null, settings = null, log = () => {} }) {
   const root = normalize(distDir);
+  const appPaths = appsInConfig(config);
+  const archivedIds = () => new Set(Object.keys(settings?.archived?.() ?? {}));
 
   async function sendPage(res, status, page, headers) {
     try {
@@ -95,6 +121,7 @@ export function createHandler({ distDir, config, api, trustPrincipal, roleMember
     if (!usage) return { available: false, days: 30, items: [] };
     const items = usage
       .ranking(30)
+      .filter((item) => { const id = appIdOfPath(item.path, appPaths); return !id || !archivedIds().has(id); })
       .filter((item) => authorize(config, item.path, principal).action === 'allow')
       .filter(({ path }) => { try { return !!statSync(join(root, path, 'index.html')).isFile(); } catch { return false; } });
     return { available: true, days: 30, items };
@@ -124,6 +151,22 @@ export function createHandler({ distDir, config, api, trustPrincipal, roleMember
         return sendJson(res, 200, headers, { ...settings.get(), editable: true });
       }
     }
+    // アプリのアーカイブ（公開の一時停止）。一覧はログインした人なら読める（ポータルのカードを隠すため）
+    if (url.pathname === '/api/app-status' && req.method === 'GET') {
+      const archived = settings?.archived?.() ?? {};
+      return sendJson(res, 200, headers, { editable: !!settings, archived: Object.entries(archived).map(([id, v]) => ({ id, at: v?.at ?? '' })) });
+    }
+    if ((m = url.pathname.match(/^\/api\/app-status\/([^/]+)$/)) && req.method === 'PUT' && settings) {
+      if (!principal?.userRoles.includes(ADMIN_ROLE)) return sendJson(res, 403, headers, { error: 'アーカイブできるのは管理者だけです' });
+      const id = m[1];
+      if (!appPaths.has(id)) return sendJson(res, 404, headers, { error: `アプリ「${id}」が見つかりません` });
+      const body = await jsonBody();
+      if (typeof body?.archived !== 'boolean') return sendJson(res, 400, headers, { error: 'archived（true / false）を送ってください' });
+      settings.setArchived(id, body.archived);
+      log(`app-status: ${id} を${body.archived ? 'アーカイブしました' : '公開に戻しました'}`);
+      const a = settings.archived()[id];
+      return sendJson(res, 200, headers, { id, archived: !!a, at: a?.at ?? '' });
+    }
     if (req.method === 'GET' && url.pathname === '/api/usage/ranking') {
       return sendJson(res, 200, headers, usageRanking(principal));
     }
@@ -135,6 +178,9 @@ export function createHandler({ distDir, config, api, trustPrincipal, roleMember
     }
     if (req.method === 'POST' && (m = url.pathname.match(/^\/api\/ai\/([a-z0-9-]+)\/extract$/))) {
       return reply(await api.aiExtract({ appId: m[1], principalHeader, body: await jsonBody() }));
+    }
+    if (req.method === 'GET' && url.pathname === '/api/dev-status' && api.devStatus) {
+      return reply(await api.devStatus({ principalHeader }));
     }
     if ((m = url.pathname.match(/^\/api\/pr-submit\/([^/]+)$/)) && api.prInfo && api.prSubmit) {
       if (req.method === 'GET') return reply(await api.prInfo({ prNumber: m[1], principalHeader }));
@@ -161,6 +207,12 @@ export function createHandler({ distDir, config, api, trustPrincipal, roleMember
       }
       if (decision.action === 'forbidden') {
         return isApi ? sendJson(res, 403, headers, { error: 'このアプリを使う権限がありません' }) : sendPage(res, 403, '403.html', headers);
+      }
+      // アーカイブしたアプリ：ページも API も使えない（管理画面で元に戻せる）
+      const appId = appIdOfPath(path, appPaths);
+      if (appId && archivedIds().has(appId)) {
+        if (isApi) return sendJson(res, 410, headers, { error: 'このアプリは公開を終了しました' });
+        return send(res, 410, { ...headers, 'Content-Type': TYPES['.html'], 'Cache-Control': 'no-store' }, req.method === 'HEAD' ? '' : ARCHIVED_PAGE);
       }
       if (isApi) return await handleApi(req, res, url, principal, headers);
       if (req.method !== 'GET' && req.method !== 'HEAD') return send(res, 405, { ...headers, Allow: 'GET, HEAD' });
