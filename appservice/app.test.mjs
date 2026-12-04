@@ -108,6 +108,7 @@ describe('Web サーバー', () => {
         },
         prInfo: async ({ prNumber, principalHeader }) => ({ status: 200, jsonBody: { prNumber, hasPrincipal: !!principalHeader } }),
         prSubmit: async ({ prNumber, body }) => ({ status: 200, jsonBody: { prNumber, body } }),
+        devStatus: async ({ principalHeader }) => ({ status: 200, jsonBody: { hasPrincipal: !!principalHeader } }),
       },
     });
     server = createServer((req, res) => void handler(req, res));
@@ -175,6 +176,37 @@ describe('Web サーバー', () => {
     expect(await ok.json()).toEqual({ membersNoticeTo: 'apps@midac.example,ai@midac.example', editable: true });
     expect((await get('/api/settings', easyAuth())).status).toBe(200);
     expect((await get('/api/settings')).status).toBe(401);
+  });
+
+  it('アーカイブ：管理者だけが切り替えられ、ページ・API は 410、一覧とランキングから外れる', async () => {
+    const put = (id, roles, body) =>
+      fetch(`${base}/api/app-status/${id}`, { method: 'PUT', headers: { ...easyAuth(roles), 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+    expect((await put('cp-hpwatcher', [], { archived: true })).status).toBe(403);
+    expect((await put('cp-nothing', ['portal_admin'], { archived: true })).status).toBe(404);
+    expect((await put('cp-hpwatcher', ['portal_admin'], { archived: 'yes' })).status).toBe(400);
+    await get('/cp/hpwatcher/', easyAuth());
+    expect((await (await get('/api/usage/ranking', easyAuth())).json()).items.map((i) => i.path)).toContain('/cp/hpwatcher/');
+
+    const ok = await put('cp-hpwatcher', ['portal_admin'], { archived: true });
+    expect(await ok.json()).toMatchObject({ id: 'cp-hpwatcher', archived: true });
+    const status = await (await get('/api/app-status', easyAuth())).json();
+    expect(status.archived.map((a) => a.id)).toEqual(['cp-hpwatcher']);
+    const page = await get('/cp/hpwatcher/', easyAuth());
+    expect(page.status).toBe(410);
+    expect(await page.text()).toContain('公開を終了しました');
+    expect((await get('/api/read/cp-hpwatcher?url=https://www.midac.jp/', easyAuth())).status).toBe(410);
+    expect((await (await get('/api/usage/ranking', easyAuth())).json()).items.map((i) => i.path)).not.toContain('/cp/hpwatcher/');
+    // ほかのアプリ・ポータルは今までどおり
+    expect((await get('/cp/contract/', easyAuth(['cp_contract']))).status).toBe(200);
+    expect((await get('/', easyAuth())).status).toBe(200);
+
+    await put('cp-hpwatcher', ['portal_admin'], { archived: false });
+    expect((await get('/cp/hpwatcher/', easyAuth())).status).toBe(200);
+    expect((await get('/api/app-status')).status).toBe(401);
+  });
+
+  it('開発の状況の API にログイン情報を渡す', async () => {
+    expect(await (await get('/api/dev-status', easyAuth(['portal_admin']))).json()).toEqual({ hasPrincipal: true });
   });
 
   it('申請フォームの API に PR 番号・ログイン情報・入力を渡す', async () => {

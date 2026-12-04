@@ -375,3 +375,93 @@ export async function handlePrSubmit({ principalHeader, prNumber, body, env, fet
     return failure(e, log, 'submit');
   }
 }
+
+// ---- 管理画面：開発の状況（ダッシュボード） ----
+
+const DEV_STATUS_TTL_MS = 60 * 1000;
+let devStatusCache = null; // { key, at, data }
+export function resetDevStatusCache() {
+  devStatusCache = null;
+}
+
+/** レビューの結果（人ごとの最後のレビューで判断） */
+export function reviewStateOf(reviews) {
+  const last = new Map();
+  for (const r of reviews ?? []) {
+    if (!r?.user?.login || !['APPROVED', 'CHANGES_REQUESTED', 'DISMISSED'].includes(r.state)) continue;
+    last.set(r.user.login, r.state);
+  }
+  const states = [...last.values()];
+  if (states.includes('CHANGES_REQUESTED')) return 'changes_requested';
+  if (states.includes('APPROVED')) return 'approved';
+  return 'none';
+}
+
+/**
+ * 開発中（下書き）・申請中・最近のリリースを、GitHub の PR から集める。
+ * 対象は、変更が1つのアプリのフォルダに収まっている PR だけ（基盤の変更は除く）。
+ */
+export async function loadDevStatus(cfg, fetchFn = fetch, nowMs = Date.now()) {
+  if (devStatusCache?.key === cfg.repo && nowMs - devStatusCache.at < DEV_STATUS_TTL_MS) return devStatusCache.data;
+  const token = await installationToken(cfg, fetchFn, nowMs);
+  const get = (path) => call(fetchFn, `/repos/${cfg.repo}${path}`, { token });
+  const [open, closed] = await Promise.all([
+    get('/pulls?state=open&per_page=50&sort=updated&direction=desc'),
+    get('/pulls?state=closed&per_page=30&sort=updated&direction=desc'),
+  ]);
+  const openItems = await Promise.all(
+    (open ?? []).slice(0, 30).map(async (pr) => {
+      const [files, comments, reviews] = await Promise.all([
+        get(`/pulls/${pr.number}/files?per_page=100`),
+        get(`/issues/${pr.number}/comments?per_page=100`),
+        get(`/pulls/${pr.number}/reviews?per_page=100`),
+      ]);
+      const app = appOfFiles((files ?? []).map((f) => f.filename));
+      if (!app) return null;
+      const submitted = isSubmitted(pr, comments);
+      return {
+        number: pr.number,
+        title: pr.title,
+        url: pr.html_url,
+        author: pr.user?.login ?? '',
+        app,
+        appName: parseRequirements(pr.body).appName || pr.title,
+        stage: submitted ? 'submitted' : 'developing',
+        review: submitted ? reviewStateOf(reviews) : 'none',
+        previewUrl: previewUrlOf(comments),
+        createdAt: pr.created_at,
+        updatedAt: pr.updated_at,
+      };
+    }),
+  );
+  const merged = (closed ?? []).filter((pr) => pr.merged_at).slice(0, 10);
+  const releasedItems = await Promise.all(
+    merged.map(async (pr) => {
+      const files = await get(`/pulls/${pr.number}/files?per_page=100`);
+      const app = appOfFiles((files ?? []).map((f) => f.filename));
+      return app ? { number: pr.number, title: pr.title, url: pr.html_url, app, appName: parseRequirements(pr.body).appName || pr.title, mergedAt: pr.merged_at } : null;
+    }),
+  );
+  const data = {
+    open: openItems.filter(Boolean),
+    recentlyReleased: releasedItems.filter(Boolean).sort((a, b) => String(b.mergedAt).localeCompare(String(a.mergedAt))),
+    fetchedAt: new Date(nowMs).toISOString(),
+  };
+  devStatusCache = { key: cfg.repo, at: nowMs, data };
+  return data;
+}
+
+/** GET：管理画面の「開発の状況」（管理者だけ） */
+export async function handleDevStatus({ principalHeader, env, fetchFn = fetch, log = () => {} }) {
+  const principal = readPrincipal(principalHeader);
+  if (!principal || !principal.userRoles?.includes('authenticated')) return { status: 401, jsonBody: { error: 'ログインが必要です' } };
+  if (!principal.userRoles.includes('portal_admin')) return { status: 403, jsonBody: { error: '管理者だけが見られます' } };
+  const { cfg, missing } = readGitHubConfig(env);
+  if (missing) return { status: 503, jsonBody: { error: `GitHub との連携の設定がまだありません（管理者向け：${missing.join(', ')}）` } };
+  try {
+    return { status: 200, jsonBody: await loadDevStatus(cfg, fetchFn) };
+  } catch (e) {
+    log(`dev-status: ${e.message} ${e.detail ?? ''}`);
+    return { status: 502, jsonBody: { error: `GitHub から読み込めませんでした${e.reason ? `（管理者向け：${e.reason}）` : e.status ? `（GitHub の応答 ${e.status}）` : ''}` } };
+  }
+}

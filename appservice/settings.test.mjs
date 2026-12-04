@@ -18,3 +18,19 @@ describe('設定の保存先（App Service）', () => {
     expect(createSettingsStore({ file, defaults: { membersNoticeTo: 'env@midac.jp' } }).get()).toEqual({ membersNoticeTo: '' });
   });
 });
+
+describe('アーカイブしたアプリの保存', () => {
+  it('アーカイブ・元に戻すが保存され、再起動しても残る', () => {
+    const file = join(mkdtempSync(join(tmpdir(), 'settings-')), 'settings.json');
+    const a = createSettingsStore({ file });
+    expect(a.archived()).toEqual({});
+    a.setArchived('cp-wnw', true);
+    a.setArchived('cp-x', true);
+    const at = a.archived()['cp-wnw'].at;
+    a.setArchived('cp-wnw', true); // 2回目は日時を変えない
+    expect(a.archived()['cp-wnw'].at).toBe(at);
+    a.setArchived('cp-x', false);
+    expect(Object.keys(createSettingsStore({ file }).archived())).toEqual(['cp-wnw']);
+    expect(createSettingsStore({ file }).get().membersNoticeTo).toBe('');
+  });
+});
