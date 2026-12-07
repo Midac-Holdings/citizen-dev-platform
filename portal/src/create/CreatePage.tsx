@@ -95,6 +95,24 @@ export default function CreatePage() {
     update(key, key === 'dept' || key === 'slug' ? sample.toLowerCase() : sample);
   };
 
+  /** 入力をすべて消して、新しく書き始める（保存していた下書きも消す） */
+  function clearAll() {
+    if (!window.confirm('入力した内容をすべて消して、新しく書き始めますか？')) return;
+    try {
+      localStorage.removeItem(DRAFT_KEY);
+    } catch {
+      // 消せなくても画面はリセットする
+    }
+    setForm(EMPTY);
+    setErrors({});
+    setRequest(null);
+    setCopied(false);
+    setNotice(null);
+    setNoticeCopied(false);
+  }
+
+  const hasInput = JSON.stringify(form) !== JSON.stringify(EMPTY);
+
   function submit(e: FormEvent) {
     e.preventDefault();
     const found = validate(form);
@@ -158,6 +176,14 @@ export default function CreatePage() {
 
         <form className="create-card" aria-label="申請内容" onSubmit={submit} noValidate>
           <h2>1. 申請内容を書く</h2>
+          {hasInput && (
+            <div className="draft-bar">
+              <span className="hint">前回の入力の続きです（この端末に自動で保存されています）。</span>
+              <button type="button" className="button-link small" onClick={clearAll}>
+                入力をすべて消す
+              </button>
+            </div>
+          )}
           <p className="hint">ヒント：空欄で <kbd>Tab</kbd> キーを押すと、薄い字の例がそのまま入ります（そこから書き直せます。もう一度 <kbd>Tab</kbd> で次の欄へ）。</p>
           <label>
             ① アプリ名

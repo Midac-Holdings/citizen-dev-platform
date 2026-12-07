@@ -230,6 +230,22 @@ describe('取り込み方（複数選択）と以前の下書き', () => {
   });
 });
 
+describe('下書き', () => {
+  it('前回の入力を表示し、「入力をすべて消す」で空にして例（薄い字）を出す', async () => {
+    localStorage.setItem('portal.create.draft', JSON.stringify({ appName: '福利厚生転記アプリ（デモ版）' }));
+    vi.spyOn(window, 'confirm').mockReturnValue(true);
+    const user = userEvent.setup();
+    render(<CreatePage />);
+    expect(screen.getByLabelText('① アプリ名')).toHaveValue('福利厚生転記アプリ（デモ版）');
+    await user.click(screen.getByRole('button', { name: '入力をすべて消す' }));
+    expect(screen.getByLabelText('① アプリ名')).toHaveValue('');
+    expect(screen.getByLabelText('① アプリ名')).toHaveAttribute('placeholder', '例：会議室予約');
+    expect(localStorage.getItem('portal.create.draft')).toBeNull();
+    expect(screen.queryByRole('button', { name: '入力をすべて消す' })).not.toBeInTheDocument();
+    vi.restoreAllMocks();
+  });
+});
+
 describe('例を Tab キーでそのまま入れる', () => {
   it('空欄で Tab を押すと例が入り、カーソルは残る。入力済み・Shift+Tab・メールアドレスの欄は今までどおり', async () => {
     localStorage.clear();
