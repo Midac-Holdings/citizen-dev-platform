@@ -38,7 +38,7 @@ export interface Requirements {
   /** そのサイトはログインが必要か */
   login: '' | 'no' | 'yes';
   /** ログインが必要なとき、情報をアプリに入れる方法 */
-  webMethod: '' | WebMethod;
+  webMethods: WebMethod[];
   /** 情報があるページ（URL、またはトップからのたどり方） */
   pages: string;
   /** 取る項目 */
@@ -51,8 +51,6 @@ export interface Requirements {
   loginAccount: '' | LoginAccount;
   /** ログインが必要なサイトでも、ログインなしで見られる公開ページ（アプリが直接読む。任意） */
   publicPages: string;
-  /** 書き出したファイルがないときのため、画面の表のコピーでも取り込めるようにする */
-  pasteToo: boolean;
   /** 職員などの個人情報を扱う */
   personalInfo: boolean;
   /** 確認：利用規約で、読み取り・書き出し・社内での利用が禁止されていない */
@@ -70,7 +68,7 @@ export type LoginAccount = keyof typeof LOGIN_ACCOUNTS;
 
 export const WEB_METHODS = {
   file: 'サイトから書き出したファイル（CSV・保存したページ・PDF）をアプリに入れる',
-  paste: 'サイトの画面の表をコピーして、アプリに貼り付ける',
+  paste: 'サイトの画面の表をコピーして、アプリに貼り付ける（書き出しの機能がない画面用）',
   ai: 'PDF・画像を AI で読み取る（AI担当の登録が必要・費用がかかる）',
   official: 'サービス会社から公式にデータをもらう（契約窓口に依頼。ログイン作業も不要）',
 } as const;
@@ -90,21 +88,20 @@ export const EMPTY: Requirements = {
   useWeb: false,
   siteUrl: '',
   login: '',
-  webMethod: '',
+  webMethods: [],
   pages: '',
   items: '',
   linkKey: '',
   output: '',
   loginAccount: '',
   publicPages: '',
-  pasteToo: true,
   personalInfo: false,
   termsChecked: false,
   manualLogin: false,
 };
 
 /** ログインが必要で、担当者がサイトから情報を取り出す方法か（公式のデータ提供以外） */
-export const needsManualLogin = (r: Requirements) => r.useWeb && r.login === 'yes' && r.webMethod !== '' && r.webMethod !== 'official';
+export const needsManualLogin = (r: Requirements) => r.useWeb && r.login === 'yes' && r.webMethods.some((m) => m !== 'official');
 
 /** ページの欄から URL だけを取り出す（「トップ → ○○」のような説明は除く） */
 const urlsIn = (text: string) => text.match(/https?:\/\/[^\s、，,）)」]+/g) ?? [];
@@ -116,7 +113,17 @@ export function readFromHosts(r: Requirements): { hosts: string[]; invalid: stri
 }
 
 /** 以前の下書き（「読むサイト」欄だけ）を、新しい欄に移す */
-export function migrateDraft(r: Requirements): Requirements {
+export function migrateDraft(input: Requirements): Requirements {
+  // 以前の下書き：取り込み方は1つだけ（webMethod）、表のコピーは別のチェック（pasteToo）
+  const old = input as Requirements & { webMethod?: string; pasteToo?: boolean };
+  let r: Requirements = input;
+  if (!Array.isArray(r.webMethods) || old.webMethod !== undefined || old.pasteToo !== undefined) {
+    const methods = (Array.isArray(r.webMethods) ? r.webMethods : []).filter((m) => m in WEB_METHODS);
+    if (old.webMethod && old.webMethod in WEB_METHODS && !methods.includes(old.webMethod as WebMethod)) methods.push(old.webMethod as WebMethod);
+    if (old.webMethod === 'file' && old.pasteToo !== false && !methods.includes('paste')) methods.push('paste');
+    const { webMethod: _m, pasteToo: _p, ...rest } = old;
+    r = { ...rest, webMethods: methods };
+  }
   if (!r.readFrom.trim() || r.useWeb) return r;
   return { ...r, useWeb: true, siteUrl: r.readFrom.trim().split(/[\s,、]+/)[0], login: 'no', readFrom: '' };
 }
@@ -200,7 +207,7 @@ export function validate(r: Requirements): Partial<Record<keyof Requirements, st
   if (r.useWeb) {
     if (!/^https?:\/\/[^\s/]+\.[^\s]+$/.test(r.siteUrl.trim())) e.siteUrl = 'サイトのトップページの URL を入れてください（例：https://www.example.co.jp/）';
     if (!r.login) e.login = 'ログインが必要かどうかを選んでください';
-    else if (r.login === 'yes' && !r.webMethod) e.webMethod = '情報をアプリに入れる方法を選んでください';
+    else if (r.login === 'yes' && r.webMethods.length === 0) e.webMethods = '情報をアプリに入れる方法を、1つ以上選んでください';
     if (needsManualLogin(r)) {
       if (!r.loginAccount) e.loginAccount = 'だれの ID でログインするかを選んでください';
       else if (r.loginAccount === 'staff')
@@ -260,7 +267,7 @@ export function webSection(r: Requirements): string[] {
     '## 情報の取り方（Web サイト）',
     `- 情報を取るサイト：${r.siteUrl.trim()}`,
     `- ログイン：${r.login === 'yes' ? '必要' : '不要（公開されているページ）'}`,
-    ...(r.login === 'yes' && r.webMethod ? [`- 情報をアプリに入れる方法：${WEB_METHODS[r.webMethod]}${r.webMethod === 'file' && r.pasteToo ? '（画面の表のコピーでも取り込める）' : ''}`] : []),
+    ...(r.login === 'yes' && r.webMethods.length ? ['- 情報をアプリに入れる方法（複数のときは、すべてに対応する）：', ...r.webMethods.map((m) => `  ${WEB_METHODS[m]}`)] : []),
     ...(needsManualLogin(r) && r.loginAccount ? [`- ログインする ID：${LOGIN_ACCOUNTS[r.loginAccount]}`] : []),
     '- 情報があるページ：',
     ...multi(r.pages),
@@ -292,17 +299,17 @@ function webSteps(r: Requirements): string[] {
         '   アプリの画面に、担当者の作業手順（① サイトにログイン → ② 情報を取り出す → ③ ログアウト → ④ アプリに入れる）と、',
         '   「サイトからログアウトしました」の確認欄を出す。数字を手で打ち込む作業が残らないようにする',
       );
-    if (r.webMethod === 'file')
-      steps.push(
-        '   担当者が自分でログインして書き出したファイル（CSV・保存したページ（HTML）など）を、アプリに入れて読む。ファイルはブラウザの中だけで読み、どこにも送らない',
-        ...(r.pasteToo ? ['   書き出しの機能がないときのため、画面の表をコピーして貼り付けても取り込めるようにする'] : []),
-      );
-    if (r.webMethod === 'paste') steps.push('   担当者がサイトの画面の表をコピーし、アプリの入力欄に貼り付けて読む（表のコピーは、タブ区切りの文字になる）');
-    if (r.webMethod === 'ai')
+    const has = (m: WebMethod) => r.webMethods.includes(m);
+    if (r.webMethods.length > 1)
+      steps.push('   取り込み方を複数選んでいるので、どの方法で入れても同じように使えるようにする（どの情報をどの方法で取るかは「情報があるページ」を見て判断し、わからなければ私に聞く）');
+    if (has('file'))
+      steps.push('   担当者が自分でログインして書き出したファイル（CSV・保存したページ（HTML）など）を、アプリに入れて読む。ファイルはブラウザの中だけで読み、どこにも送らない');
+    if (has('paste')) steps.push('   担当者がサイトの画面の表をコピーし、アプリの入力欄に貼り付けて読む（表のコピーは、タブ区切りの文字になる）');
+    if (has('ai'))
       steps.push('   PDF・画像は CLAUDE.md の「AI で文書から項目を読み取る」の API で読む。AI担当の登録（ai-document）が必要なので、作る前に私に確認する');
-    if (r.webMethod === 'official')
+    if (has('official'))
       steps.push(
-        '   データはサービス会社から公式にもらう（受け取り方は AI担当と相談中）。届いたファイルをアプリに入れて読む形にし、',
+        `   データはサービス会社から公式にもらう（受け取り方は AI担当と相談中${r.webMethods.length > 1 ? '。始まるまでは、ほかの方法で取り込む' : ''}）。届いたファイルをアプリに入れて読む形にし、`,
         '   形式がわかるまでは、上の「取る項目」を列にした架空の CSV で作る',
       );
   }

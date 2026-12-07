@@ -18,14 +18,13 @@ const filled: Requirements = {
   useWeb: false,
   siteUrl: '',
   login: '',
-  webMethod: '',
+  webMethods: [],
   pages: '',
   items: '',
   linkKey: '',
   output: '',
   loginAccount: '',
   publicPages: '',
-  pasteToo: true,
   personalInfo: false,
   termsChecked: false,
   manualLogin: false,
@@ -122,7 +121,7 @@ describe('Web サイトの情報を使う', () => {
     useWeb: true,
     siteUrl: 'https://bs.example-benefit.jp/',
     login: 'yes',
-    webMethod: 'file',
+    webMethods: ['file', 'paste'],
     pages: 'トップ → ログイン → 利用履歴\nhttps://bs.example-benefit.jp/member/history',
     items: '申込日、会員番号、氏名、メニュー名',
     linkKey: '会員番号で職員一覧と突き合わせる',
@@ -141,9 +140,11 @@ describe('Web サイトの情報を使う', () => {
     expect(validate({ ...web, loginAccount: 'staff' }).loginAccount).toContain('使えません');
     expect(validate({ ...web, loginAccount: '', manualLogin: false })).toMatchObject({ loginAccount: expect.any(String), manualLogin: expect.any(String) });
     // 公式のデータ提供なら、ログインの欄はいらない
-    expect(validate({ ...web, webMethod: 'official', loginAccount: '', manualLogin: false })).toEqual({});
-    expect(validate({ ...web, webMethod: '' }).webMethod).toBeTruthy();
-    expect(validate({ ...web, login: 'no', webMethod: '' }).webMethod).toBeUndefined();
+    expect(validate({ ...web, webMethods: ['official'], loginAccount: '', manualLogin: false })).toEqual({});
+    expect(validate({ ...web, webMethods: [] }).webMethods).toBeTruthy();
+    expect(validate({ ...web, login: 'no', webMethods: [] }).webMethods).toBeUndefined();
+    // 公式のデータ＋ほかの方法なら、ログインの欄も必要
+    expect(validate({ ...web, webMethods: ['official', 'file'], loginAccount: '' }).loginAccount).toBeTruthy();
   });
 
   it('ログインが必要なサイトは readFrom に入れず、取り込み方・項目・紐づけ・Excel を依頼文に書く', () => {
@@ -161,7 +162,9 @@ describe('Web サイトの情報を使う', () => {
     expect(text).toContain('.xlsx');
     expect(text).toContain('- ログインする ID：会社（法人）の管理者用の ID');
     expect(text).toContain('「サイトからログアウトしました」の確認欄');
-    expect(text).toContain('画面の表をコピーして貼り付けても取り込める');
+    expect(text).toContain('- 情報をアプリに入れる方法（複数のときは、すべてに対応する）：');
+    expect(text).toContain('アプリの入力欄に貼り付けて読む');
+    expect(text).toContain('どの方法で入れても同じように使えるようにする');
     expect(text).toContain('- 個人情報：扱う');
     expect(text).toContain('実データを使う前に AI担当の確認を受ける');
     expect(text).toContain('「ロボットではありません」などの確認を回避する自動操作はしない');
@@ -177,14 +180,14 @@ describe('Web サイトの情報を使う', () => {
   });
 
   it('公式のデータ提供：ログインの手順は入れず、架空の CSV で作る', () => {
-    const text = buildRequest({ ...web, webMethod: 'official', loginAccount: '', manualLogin: false });
+    const text = buildRequest({ ...web, webMethods: ['official'], loginAccount: '', manualLogin: false });
     expect(text).toContain('サービス会社から公式にデータをもらう');
     expect(text).not.toContain('ログアウトしました');
     expect(text).toContain('架空の CSV で作る');
   });
 
   it('ログイン不要なら、トップとページの URL のホストを readFrom にする', () => {
-    const open = { ...web, login: 'no' as const, webMethod: '' as const };
+    const open = { ...web, login: 'no' as const, webMethods: [] };
     expect(readFromHosts(open).hosts).toEqual(['bs.example-benefit.jp']);
     expect(buildRequest(open)).toContain('"readFrom": ["bs.example-benefit.jp"]');
     expect(requirementsSection(open)).toContain('読むサイト（任意。外部サイトを読む場合だけ）：bs.example-benefit.jp');
@@ -205,11 +208,60 @@ describe('Web サイトの情報を使う', () => {
     await user.click(screen.getByLabelText(/必要（ID・パスワード/));
     expect(screen.getByText(/アプリから直接は読めません/)).toBeInTheDocument();
     await user.click(screen.getByLabelText(/書き出したファイル/));
-    expect(screen.getByLabelText(/画面の表のコピーでも取り込める/)).toBeChecked();
+    await user.click(screen.getByLabelText(/表をコピーして/));
+    expect(screen.getByLabelText(/書き出したファイル/)).toBeChecked();
+    expect(screen.getByLabelText(/表をコピーして/)).toBeChecked();
     await user.click(screen.getByLabelText(/職員一人ひとりの ID/));
     expect(screen.getByLabelText(/ログイン・情報の取り出し・ログアウトは担当者が自分で行う/)).not.toBeChecked();
     await user.click(screen.getByRole('button', { name: 'Claude Code への依頼文を作る' }));
     expect(screen.getByText(/預かってログインする方法は使えません/)).toBeInTheDocument();
+    localStorage.clear();
+  });
+});
+
+describe('取り込み方（複数選択）と以前の下書き', () => {
+  it('1つだけ選ぶ形の下書きを、複数選択に移す（表のコピーのチェックも統合）', () => {
+    const old = { ...filled, webMethods: undefined, webMethod: 'file', pasteToo: true } as unknown as Requirements;
+    const m = migrateDraft(old);
+    expect(m.webMethods).toEqual(['file', 'paste']);
+    expect('webMethod' in m || 'pasteToo' in m).toBe(false);
+    expect(migrateDraft({ ...filled, webMethods: undefined, webMethod: 'ai', pasteToo: true } as unknown as Requirements).webMethods).toEqual(['ai']);
+    expect(migrateDraft({ ...filled, webMethods: undefined, webMethod: 'file', pasteToo: false } as unknown as Requirements).webMethods).toEqual(['file']);
+  });
+});
+
+describe('例を Tab キーでそのまま入れる', () => {
+  it('空欄で Tab を押すと例が入り、カーソルは残る。入力済み・Shift+Tab・メールアドレスの欄は今までどおり', async () => {
+    localStorage.clear();
+    const user = userEvent.setup();
+    render(<CreatePage />);
+    const name = screen.getByLabelText('① アプリ名');
+    await user.click(name);
+    await user.tab();
+    expect(name).toHaveValue('会議室予約');
+    expect(name).toHaveFocus();
+    await user.tab();
+    expect(screen.getByLabelText('② 機能概要')).toHaveFocus();
+    await user.tab();
+    expect(screen.getByLabelText('② 機能概要')).toHaveValue('会議室の空き状況を一覧で見て、予約・取消ができる');
+    // Shift+Tab では入れない
+    const work = screen.getByLabelText('④ 削減される既存業務');
+    await user.click(work);
+    await user.tab({ shift: true });
+    expect(work).toHaveValue('');
+    // 数字・部署コード
+    await user.click(screen.getByLabelText(/⑤ 削減が期待される時間/));
+    await user.tab();
+    expect(screen.getByLabelText(/⑤ 削減が期待される時間/)).toHaveValue(10);
+    await user.click(screen.getByLabelText(/部署コード/));
+    await user.tab();
+    expect(screen.getByLabelText(/部署コード/)).toHaveValue('bm');
+    // メールアドレスの欄は例を入れない
+    await user.click(screen.getByLabelText('部署全員'));
+    const members = screen.getByLabelText(/利用者のメールアドレス/);
+    await user.click(members);
+    await user.tab();
+    expect(members).toHaveValue('');
     localStorage.clear();
   });
 });

@@ -383,3 +383,4 @@ a.ranking__row:focus-visible { outline: 3px solid var(--brand-500); outline-offs
 .dev-badge--idle { background: #fff3dc; color: #8a5a00; margin-left: 6px; }
 .radios__label { flex-basis: 100%; font-weight: 600; }
 .confirms { display: grid; gap: 6px; padding: 10px 12px; border-radius: 12px; background: #f7faf8; margin-top: 8px; }
+kbd { font-family: inherit; font-size: 0.85em; padding: 1px 6px; border: 1px solid #c9d3cd; border-bottom-width: 2px; border-radius: 6px; background: #fff; }
