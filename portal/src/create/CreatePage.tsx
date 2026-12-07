@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from 'react';
+import { useState, type FormEvent, type KeyboardEvent } from 'react';
 import {
   ACCESS_OPTIONS,
   EMPTY,
@@ -46,6 +46,15 @@ function saveDraft(r: Requirements) {
   }
 }
 
+/** 入力欄の例（placeholder）から、そのまま入れられる文を取り出す（先頭の「例：」を外す） */
+export function sampleOf(placeholder: string): string {
+  return placeholder.replace(/^例：/, '').trim();
+}
+
+/** 例をそのまま入れられる欄（メールアドレス・URL の欄は、架空の例が入ると困るので除く） */
+const SAMPLE_FIELDS = ['appName', 'summary', 'accessDetail', 'currentWork', 'hoursPerMonth', 'dept', 'slug', 'pages', 'items', 'linkKey', 'output'] as const;
+type SampleField = (typeof SAMPLE_FIELDS)[number];
+
 const STEPS = [
   ['申請書を書く', 'このページで ①〜⑤ を入力し、「Claude Code への依頼文を作る」を押します。利用者を限るアプリは、利用者のメールアドレスも入れ、できた連絡文を AI担当に送ります。管理台帳（Excel）にも同じ内容を記入してください。'],
   ['Claude Code に貼る', '依頼文をコピーし、「Claude Code を開く」から Claude Code に貼り付けます。Claude Code がアプリを作り始めます。'],
@@ -74,6 +83,17 @@ export default function CreatePage() {
     setNotice(null);
     setNoticeCopied(false);
   }
+
+  /** 空欄で Tab キーを押すと、例をそのまま入れる（カーソルはその欄に残る。もう一度 Tab で次へ） */
+  const acceptSample = (key: SampleField) => (e: KeyboardEvent<HTMLInputElement | HTMLTextAreaElement>) => {
+    if (e.key !== 'Tab' || e.shiftKey || e.altKey || e.ctrlKey || e.metaKey || e.nativeEvent.isComposing) return;
+    const el = e.currentTarget;
+    if (el.value !== '') return;
+    const sample = sampleOf(el.placeholder);
+    if (!sample) return;
+    e.preventDefault();
+    update(key, key === 'dept' || key === 'slug' ? sample.toLowerCase() : sample);
+  };
 
   function submit(e: FormEvent) {
     e.preventDefault();
@@ -138,14 +158,15 @@ export default function CreatePage() {
 
         <form className="create-card" aria-label="申請内容" onSubmit={submit} noValidate>
           <h2>1. 申請内容を書く</h2>
+          <p className="hint">ヒント：空欄で <kbd>Tab</kbd> キーを押すと、薄い字の例がそのまま入ります（そこから書き直せます。もう一度 <kbd>Tab</kbd> で次の欄へ）。</p>
           <label>
             ① アプリ名
-            <input value={form.appName} onChange={(e) => update('appName', e.target.value)} placeholder="例：会議室予約" />
+            <input value={form.appName} onKeyDown={acceptSample('appName')} onChange={(e) => update('appName', e.target.value)} placeholder="例：会議室予約" />
           </label>
           {field('appName')}
           <label>
             ② 機能概要
-            <textarea rows={3} value={form.summary} onChange={(e) => update('summary', e.target.value)} placeholder="例：会議室の空き状況を一覧で見て、予約・取消ができる" />
+            <textarea rows={3} value={form.summary} onKeyDown={acceptSample('summary')} onChange={(e) => update('summary', e.target.value)} placeholder="例：会議室の空き状況を一覧で見て、予約・取消ができる" />
           </label>
           {field('summary')}
           <fieldset>
@@ -161,7 +182,7 @@ export default function CreatePage() {
             {form.access !== '全社員' && (
               <label>
                 対象（部署名・グループ・役職など）
-                <input value={form.accessDetail} onChange={(e) => update('accessDetail', e.target.value)} placeholder="例：BM部の全員" />
+                <input value={form.accessDetail} onKeyDown={acceptSample('accessDetail')} onChange={(e) => update('accessDetail', e.target.value)} placeholder="例：BM部の全員" />
               </label>
             )}
           </fieldset>
@@ -187,12 +208,12 @@ export default function CreatePage() {
           )}
           <label>
             ④ 削減される既存業務
-            <textarea rows={2} value={form.currentWork} onChange={(e) => update('currentWork', e.target.value)} placeholder="例：Excel の予約表への手入力と、空き状況の電話での問い合わせ" />
+            <textarea rows={2} value={form.currentWork} onKeyDown={acceptSample('currentWork')} onChange={(e) => update('currentWork', e.target.value)} placeholder="例：Excel の予約表への手入力と、空き状況の電話での問い合わせ" />
           </label>
           {field('currentWork')}
           <label>
             ⑤ 削減が期待される時間（時間/月）
-            <input type="number" min={0} step={0.5} inputMode="decimal" value={form.hoursPerMonth} onChange={(e) => update('hoursPerMonth', e.target.value)} placeholder="例：10" />
+            <input type="number" min={0} step={0.5} inputMode="decimal" value={form.hoursPerMonth} onKeyDown={acceptSample('hoursPerMonth')} onChange={(e) => update('hoursPerMonth', e.target.value)} placeholder="例：10" />
           </label>
           {field('hoursPerMonth')}
 
@@ -229,22 +250,24 @@ export default function CreatePage() {
                     <p className="hint">
                       ログインが必要なサイトは、アプリから直接は読めません（ID・パスワードをアプリに持たせられないため）。担当者がログインして取り出した情報を、アプリに入れる方法を選んでください。
                     </p>
-                    <div className="radios" role="radiogroup" aria-label="情報をアプリに入れる方法">
+                    <div className="radios" role="group" aria-label="情報をアプリに入れる方法">
+                      <span className="radios__label">情報をアプリに入れる方法（複数選べます）</span>
                       {(Object.keys(WEB_METHODS) as WebMethod[]).map((k) => (
-                        <label key={k} className="radio">
-                          <input type="radio" name="webMethod" checked={form.webMethod === k} onChange={() => update('webMethod', k)} />
+                        <label key={k} className="check">
+                          <input
+                            type="checkbox"
+                            checked={form.webMethods.includes(k)}
+                            onChange={(e) =>
+                              update('webMethods', (Object.keys(WEB_METHODS) as WebMethod[]).filter((m) => (m === k ? e.target.checked : form.webMethods.includes(m))))
+                            }
+                          />
                           {WEB_METHODS[k]}
                         </label>
                       ))}
                     </div>
-                    {field('webMethod')}
-                    {form.webMethod === 'file' && (
-                      <label className="check">
-                        <input type="checkbox" checked={form.pasteToo} onChange={(e) => update('pasteToo', e.target.checked)} />
-                        書き出しの機能がないときのため、画面の表のコピーでも取り込めるようにする
-                      </label>
-                    )}
-                    {form.webMethod === 'official' && (
+                    <p className="hint">例：CSV で書き出せる画面は「書き出したファイル」、書き出せない画面は「表のコピー」。公式のデータ提供が始まるまでの間は、ほかの方法も選んでおけます。</p>
+                    {field('webMethods')}
+                    {form.webMethods.includes('official') && (
                       <p className="hint">サービス会社（契約窓口）に、法人向けの利用データの提供を依頼してください。受け取り方は AI担当と相談します。形式がわかるまでは、架空のデータで作ります。</p>
                     )}
                     {needsManualLogin(form) && (
@@ -273,26 +296,26 @@ export default function CreatePage() {
                   <textarea
                     rows={3}
                     value={form.pages}
-                    onChange={(e) => update('pages', e.target.value)}
+                    onKeyDown={acceptSample('pages')} onChange={(e) => update('pages', e.target.value)}
                     placeholder={'例：トップ → ログイン → 「利用履歴」→「申込一覧」\nhttps://www.example.co.jp/member/history'}
                   />
                 </label>
                 {field('pages')}
                 <label>
                   取る項目
-                  <textarea rows={2} value={form.items} onChange={(e) => update('items', e.target.value)} placeholder="例：申込日、会員番号、氏名、メニュー名、補助金額" />
+                  <textarea rows={2} value={form.items} onKeyDown={acceptSample('items')} onChange={(e) => update('items', e.target.value)} placeholder="例：申込日、会員番号、氏名、メニュー名、補助金額" />
                 </label>
                 {field('items')}
                 <label>
                   職員・社内のデータとの紐づけ方（任意）
-                  <textarea rows={2} value={form.linkKey} onChange={(e) => update('linkKey', e.target.value)} placeholder="例：会員番号で、職員一覧（Excel）の職員番号・所属と突き合わせる" />
+                  <textarea rows={2} value={form.linkKey} onKeyDown={acceptSample('linkKey')} onChange={(e) => update('linkKey', e.target.value)} placeholder="例：会員番号で、職員一覧（Excel）の職員番号・所属と突き合わせる" />
                 </label>
                 <label>
                   Excel への書き出し方（任意）
                   <textarea
                     rows={2}
                     value={form.output}
-                    onChange={(e) => update('output', e.target.value)}
+                    onKeyDown={acceptSample('output')} onChange={(e) => update('output', e.target.value)}
                     placeholder="例：1行1件。A列 職員番号、B列 氏名、C列 所属、D列 申込日、E列 メニュー名、F列 補助金額"
                   />
                 </label>
@@ -329,11 +352,11 @@ export default function CreatePage() {
           <div className="two">
             <label>
               部署コード（URL に使う）
-              <input value={form.dept} onChange={(e) => update('dept', e.target.value.trim().toLowerCase())} placeholder="例：bm" />
+              <input value={form.dept} onKeyDown={acceptSample('dept')} onChange={(e) => update('dept', e.target.value.trim().toLowerCase())} placeholder="例：bm" />
             </label>
             <label>
               アプリの英字名（URL に使う）
-              <input value={form.slug} onChange={(e) => update('slug', e.target.value.trim().toLowerCase())} placeholder="例：meeting-room" />
+              <input value={form.slug} onKeyDown={acceptSample('slug')} onChange={(e) => update('slug', e.target.value.trim().toLowerCase())} placeholder="例：meeting-room" />
             </label>
           </div>
           {field('dept')}
