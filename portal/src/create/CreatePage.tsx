@@ -1,5 +1,20 @@
 import { useState, type FormEvent } from 'react';
-import { ACCESS_OPTIONS, EMPTY, buildMembersNotice, buildRequest, isRestricted, parseMembers, roleFor, validate, type AccessOption, type Requirements } from './requirements';
+import {
+  ACCESS_OPTIONS,
+  EMPTY,
+  WEB_METHODS,
+  buildMembersNotice,
+  buildRequest,
+  isRestricted,
+  migrateDraft,
+  parseMembers,
+  readFromHosts,
+  roleFor,
+  validate,
+  type AccessOption,
+  type Requirements,
+  type WebMethod,
+} from './requirements';
 import { BrandBar } from '../components/BrandBar';
 import { loadSettings, mailtoUrl, outlookComposeUrl } from '../lib/settings';
 
@@ -14,7 +29,7 @@ const DRAFT_KEY = 'portal.create.draft';
 function loadDraft(): Requirements {
   try {
     const raw = localStorage.getItem(DRAFT_KEY);
-    return raw ? { ...EMPTY, ...(JSON.parse(raw) as Partial<Requirements>) } : EMPTY;
+    return raw ? migrateDraft({ ...EMPTY, ...(JSON.parse(raw) as Partial<Requirements>) }) : EMPTY;
   } catch {
     return EMPTY;
   }
@@ -178,11 +193,84 @@ export default function CreatePage() {
           </label>
           {field('hoursPerMonth')}
 
-          <label>
-            読むサイト（任意。会社HPなど外部サイトの情報を読む場合だけ）
-            <textarea rows={2} value={form.readFrom} onChange={(e) => update('readFrom', e.target.value)} placeholder="例：https://www.midac.jp/news/" />
-          </label>
-          <p className="hint">読むだけなら AI担当への申請は不要です。データを外部に送る（メール・書き込みなど）場合は、AI担当に相談してください。</p>
+          <fieldset>
+            <legend>Web サイトの情報を使う（任意）</legend>
+            <label className="check">
+              <input type="checkbox" checked={form.useWeb} onChange={(e) => update('useWeb', e.target.checked)} />
+              会社HP・取引先・福利厚生サイトなど、Web サイトの情報を使うアプリ
+            </label>
+            {form.useWeb && (
+              <>
+                <label>
+                  情報を取るサイト（トップページの URL）
+                  <input value={form.siteUrl} onChange={(e) => update('siteUrl', e.target.value.trim())} placeholder="例：https://www.example.co.jp/" inputMode="url" />
+                </label>
+                {field('siteUrl')}
+                <div className="radios" role="radiogroup" aria-label="ログイン">
+                  <span className="radios__label">そのサイトを見るのに、ログインが必要ですか？</span>
+                  <label className="radio">
+                    <input type="radio" name="login" checked={form.login === 'no'} onChange={() => update('login', 'no')} />
+                    不要（だれでも見られるページ）
+                  </label>
+                  <label className="radio">
+                    <input type="radio" name="login" checked={form.login === 'yes'} onChange={() => update('login', 'yes')} />
+                    必要（ID・パスワードで入る会員サイトなど）
+                  </label>
+                </div>
+                {field('login')}
+                {form.login === 'no' && (
+                  <p className="hint">アプリが直接そのサイトを読みます（読むだけなら AI担当への申請は不要。読むサイト：{readFromHosts(form).hosts.join('、') || '—'}）。</p>
+                )}
+                {form.login === 'yes' && (
+                  <>
+                    <p className="hint">
+                      ログインが必要なサイトは、アプリから直接は読めません（ID・パスワードをアプリに持たせられないため）。担当者がログインして取り出した情報を、アプリに入れる方法を選んでください。
+                    </p>
+                    <div className="radios" role="radiogroup" aria-label="情報をアプリに入れる方法">
+                      {(Object.keys(WEB_METHODS) as WebMethod[]).map((k) => (
+                        <label key={k} className="radio">
+                          <input type="radio" name="webMethod" checked={form.webMethod === k} onChange={() => update('webMethod', k)} />
+                          {WEB_METHODS[k]}
+                        </label>
+                      ))}
+                    </div>
+                    {field('webMethod')}
+                  </>
+                )}
+                <label>
+                  情報があるページ（URL、またはトップからのたどり方）
+                  <textarea
+                    rows={3}
+                    value={form.pages}
+                    onChange={(e) => update('pages', e.target.value)}
+                    placeholder={'例：トップ → ログイン → 「利用履歴」→「申込一覧」\nhttps://www.example.co.jp/member/history'}
+                  />
+                </label>
+                {field('pages')}
+                <label>
+                  取る項目
+                  <textarea rows={2} value={form.items} onChange={(e) => update('items', e.target.value)} placeholder="例：申込日、会員番号、氏名、メニュー名、補助金額" />
+                </label>
+                {field('items')}
+                <label>
+                  職員・社内のデータとの紐づけ方（任意）
+                  <textarea rows={2} value={form.linkKey} onChange={(e) => update('linkKey', e.target.value)} placeholder="例：会員番号で、職員一覧（Excel）の職員番号・所属と突き合わせる" />
+                </label>
+                <label>
+                  Excel への書き出し方（任意）
+                  <textarea
+                    rows={2}
+                    value={form.output}
+                    onChange={(e) => update('output', e.target.value)}
+                    placeholder="例：1行1件。A列 職員番号、B列 氏名、C列 所属、D列 申込日、E列 メニュー名、F列 補助金額"
+                  />
+                </label>
+                <p className="hint">
+                  見本のファイル（個人情報を消したもの）があれば、Claude Code のチャットで渡せます。職員の情報は個人情報なので、テストは架空のデータで行い、実データを扱う前に AI担当に相談してください。
+                </p>
+              </>
+            )}
+          </fieldset>
           {field('readFrom')}
 
           <div className="two">

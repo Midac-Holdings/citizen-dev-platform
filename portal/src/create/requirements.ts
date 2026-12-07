@@ -31,7 +31,30 @@ export interface Requirements {
    * 公開リポジトリに載せないため、Claude Code への依頼文・PR には入れず、AI担当への連絡文にだけ入れる。
    */
   members: string;
+  /** Web サイトの情報を使うアプリか（使うときだけ、下の欄を書く） */
+  useWeb: boolean;
+  /** 情報を取るサイト（トップページの URL） */
+  siteUrl: string;
+  /** そのサイトはログインが必要か */
+  login: '' | 'no' | 'yes';
+  /** ログインが必要なとき、情報をアプリに入れる方法 */
+  webMethod: '' | WebMethod;
+  /** 情報があるページ（URL、またはトップからのたどり方） */
+  pages: string;
+  /** 取る項目 */
+  items: string;
+  /** 職員・社内のデータとの紐づけ方（任意） */
+  linkKey: string;
+  /** Excel への書き出し方（任意） */
+  output: string;
 }
+
+export const WEB_METHODS = {
+  file: 'サイトから書き出したファイル（CSV・保存したページ・PDF）をアプリに入れる',
+  paste: 'サイトの画面の表をコピーして、アプリに貼り付ける',
+  ai: 'PDF・画像を AI で読み取る（AI担当の登録が必要・費用がかかる）',
+} as const;
+export type WebMethod = keyof typeof WEB_METHODS;
 
 export const EMPTY: Requirements = {
   appName: '',
@@ -44,7 +67,30 @@ export const EMPTY: Requirements = {
   slug: '',
   readFrom: '',
   members: '',
+  useWeb: false,
+  siteUrl: '',
+  login: '',
+  webMethod: '',
+  pages: '',
+  items: '',
+  linkKey: '',
+  output: '',
 };
+
+/** ページの欄から URL だけを取り出す（「トップ → ○○」のような説明は除く） */
+const urlsIn = (text: string) => text.match(/https?:\/\/[^\s、，,）)」]+/g) ?? [];
+
+/** アプリが直接読む（基盤の読み取り API を使う）サイトのホスト名。ログインが必要なサイトは読めないので入れない */
+export function readFromHosts(r: Requirements): { hosts: string[]; invalid: string[] } {
+  const web = r.useWeb && r.login === 'no' ? [r.siteUrl, ...urlsIn(r.pages)].join(' ') : '';
+  return parseReadFrom(`${r.readFrom} ${web}`);
+}
+
+/** 以前の下書き（「読むサイト」欄だけ）を、新しい欄に移す */
+export function migrateDraft(r: Requirements): Requirements {
+  if (!r.readFrom.trim() || r.useWeb) return r;
+  return { ...r, useWeb: true, siteUrl: r.readFrom.trim().split(/[\s,、]+/)[0], login: 'no', readFrom: '' };
+}
 
 /** 利用者のメールアドレスは何人まで書けるか */
 export const MAX_MEMBERS = 200;
@@ -119,9 +165,16 @@ export function validate(r: Requirements): Partial<Record<keyof Requirements, st
   if (r.hoursPerMonth.trim() === '' || !Number.isFinite(h) || h <= 0) e.hoursPerMonth = '⑤ 削減が期待される時間を、0より大きい数で入力してください';
   if (!SLUG.test(r.dept)) e.dept = '部署コードは半角英小文字・数字・ハイフンで入力してください（例：bm）';
   if (!SLUG.test(r.slug)) e.slug = 'アプリの英字名は半角英小文字・数字・ハイフンで入力してください（例：meeting-room）';
-  const rf = parseReadFrom(r.readFrom);
+  const rf = readFromHosts(r);
   if (rf.invalid.length) e.readFrom = `読むサイトに使えないものがあります：${rf.invalid.join('、')}（https の公開サイトの URL かホスト名）`;
   else if (rf.hosts.length > 10) e.readFrom = '読むサイトは10件までです';
+  if (r.useWeb) {
+    if (!/^https?:\/\/[^\s/]+\.[^\s]+$/.test(r.siteUrl.trim())) e.siteUrl = 'サイトのトップページの URL を入れてください（例：https://www.example.co.jp/）';
+    if (!r.login) e.login = 'ログインが必要かどうかを選んでください';
+    else if (r.login === 'yes' && !r.webMethod) e.webMethod = '情報をアプリに入れる方法を選んでください';
+    if (!r.pages.trim()) e.pages = '情報があるページ（URL か、たどり方）を入れてください';
+    if (!r.items.trim()) e.items = '取る項目を入れてください';
+  }
   return e;
 }
 
@@ -139,7 +192,7 @@ export function requirementsSection(r: Requirements): string {
     `- ④ 削減される既存業務：${r.currentWork.trim().replace(/\s*\n\s*/g, ' ')}`,
     `- ⑤ 削減が期待される時間（時間/月）：${Number(r.hoursPerMonth)}`,
     `- フォルダ：apps/${r.dept}/${r.slug}/`,
-    `- 読むサイト（任意。外部サイトを読む場合だけ）：${parseReadFrom(r.readFrom).hosts.join(' ')}`,
+    `- 読むサイト（任意。外部サイトを読む場合だけ）：${readFromHosts(r).hosts.join(' ')}`,
   ].join('\n');
 }
 
@@ -161,8 +214,50 @@ function accessSteps(r: Requirements): string[] {
   ];
 }
 
+/** 依頼文の「情報の取り方」欄（Web サイトの情報を使うアプリだけ） */
+export function webSection(r: Requirements): string[] {
+  if (!r.useWeb) return [];
+  const multi = (s: string) => s.trim().split(/\n+/).map((l) => `  ${l.trim()}`).filter((l) => l.trim());
+  return [
+    '',
+    '## 情報の取り方（Web サイト）',
+    `- 情報を取るサイト：${r.siteUrl.trim()}`,
+    `- ログイン：${r.login === 'yes' ? '必要' : '不要（公開されているページ）'}`,
+    ...(r.login === 'yes' && r.webMethod ? [`- 情報をアプリに入れる方法：${WEB_METHODS[r.webMethod]}`] : []),
+    '- 情報があるページ：',
+    ...multi(r.pages),
+    '- 取る項目：',
+    ...multi(r.items),
+    ...(r.linkKey.trim() ? ['- 職員・社内のデータとの紐づけ方：', ...multi(r.linkKey)] : []),
+    ...(r.output.trim() ? ['- Excel への書き出し方：', ...multi(r.output)] : []),
+  ];
+}
+
+function webSteps(r: Requirements): string[] {
+  if (!r.useWeb) return [];
+  const steps: string[] = [];
+  if (r.login === 'yes') {
+    steps.push(
+      '   情報を取るサイトはログインが必要なので、アプリからサイトに接続しない（基盤では読めない。ID・パスワードも扱わない）。readFrom も書かない。',
+    );
+    if (r.webMethod === 'file')
+      steps.push('   担当者が自分でログインして書き出したファイル（CSV・保存したページ（HTML）など）を、アプリに入れて読む。ファイルはブラウザの中だけで読み、どこにも送らない');
+    if (r.webMethod === 'paste') steps.push('   担当者がサイトの画面の表をコピーし、アプリの入力欄に貼り付けて読む（表のコピーは、タブ区切りの文字になる）');
+    if (r.webMethod === 'ai')
+      steps.push('   PDF・画像は CLAUDE.md の「AI で文書から項目を読み取る」の API で読む。AI担当の登録（ai-document）が必要なので、作る前に私に確認する');
+  }
+  steps.push(
+    '   「情報の取り方」に書いたページの開き方・項目を、画面の説明（使い方）にも短く書く',
+    '   Excel への書き出しは、Excel で開けるファイル（.xlsx、または Excel で開ける CSV）をダウンロードする形にする。外部のスクリプトや CDN は使わない',
+    '   職員の情報は個人情報なので、テスト・見本は架空のデータで作る（実データを扱う前に AI担当に相談する）',
+    '   見本のファイル（個人情報を消したもの）があると作りやすい場合は、作り始める前に私に聞く',
+    '   PR の「補足（任意）」欄に、上の「情報の取り方」をそのまま書く',
+  );
+  return steps;
+}
+
 function readFromSteps(r: Requirements): string[] {
-  const { hosts } = parseReadFrom(r.readFrom);
+  const { hosts } = readFromHosts(r);
   if (hosts.length === 0) return [];
   return [
     `   外部サイトを読むので、app.manifest.json に "readFrom": ${JSON.stringify(hosts)} も書く（申請不要・宣言制）。`,
@@ -176,6 +271,7 @@ export function buildRequest(r: Requirements): string {
     'このリポジトリのルール（CLAUDE.md）に従って、次の社内アプリを作ってください。',
     '',
     requirementsSection(r),
+    ...webSection(r),
     '',
     '進め方：',
     `1. npm run new-app -- ${r.dept} ${r.slug} でテンプレートから作る`,
@@ -184,6 +280,7 @@ export function buildRequest(r: Requirements): string {
     `   "request": ${manifestRequestJson(r)}`,
     ...accessSteps(r),
     ...readFromSteps(r),
+    ...webSteps(r),
     '4. PR テンプレートの欄をすべて残し、「申請内容（必須）」欄に上の内容をそのまま書いて、下書き（Draft）PR を出す',
     '   （部内テスト用の URL を作るためのもの。この時点では AI担当への申請にはならない）',
     '5. 部内テスト用の URL（プレビュー1）ができたら、その URL を私に伝える',
