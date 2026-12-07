@@ -2,7 +2,7 @@ import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
 import CreatePage from './CreatePage';
-import { EMPTY, buildMembersNotice, buildRequest, parseMembers, requirementsSection, roleFor, validate, type Requirements } from './requirements';
+import { EMPTY, buildMembersNotice, migrateDraft, readFromHosts, buildRequest, parseMembers, requirementsSection, roleFor, validate, type Requirements } from './requirements';
 
 const filled: Requirements = {
   appName: '会議室予約',
@@ -15,6 +15,20 @@ const filled: Requirements = {
   slug: 'meeting-room',
   readFrom: '',
   members: 'Yamada@midac.jp, sato@midac.jp、suzuki@kanren-example.co.jp',
+  useWeb: false,
+  siteUrl: '',
+  login: '',
+  webMethod: '',
+  pages: '',
+  items: '',
+  linkKey: '',
+  output: '',
+  loginAccount: '',
+  publicPages: '',
+  pasteToo: true,
+  personalInfo: false,
+  termsChecked: false,
+  manualLogin: false,
 };
 
 describe('申請内容（①〜⑤）', () => {
@@ -99,6 +113,104 @@ describe('AI担当への連絡（画面）', () => {
     expect(screen.getByRole('link', { name: 'メールアプリで開く' }).getAttribute('href')).toMatch(/^mailto:apps%40midac\.jp\?subject=/);
     localStorage.clear();
     vi.unstubAllGlobals();
+  });
+});
+
+describe('Web サイトの情報を使う', () => {
+  const web: Requirements = {
+    ...filled,
+    useWeb: true,
+    siteUrl: 'https://bs.example-benefit.jp/',
+    login: 'yes',
+    webMethod: 'file',
+    pages: 'トップ → ログイン → 利用履歴\nhttps://bs.example-benefit.jp/member/history',
+    items: '申込日、会員番号、氏名、メニュー名',
+    linkKey: '会員番号で職員一覧と突き合わせる',
+    output: 'A列 職員番号、B列 氏名',
+    loginAccount: 'admin',
+    personalInfo: true,
+    termsChecked: true,
+    manualLogin: true,
+  };
+
+  it('必要な欄を確かめる', () => {
+    expect(validate(web)).toEqual({});
+    const e = validate({ ...web, siteUrl: 'bs', login: '', pages: '', items: '', termsChecked: false });
+    expect(Object.keys(e).sort()).toEqual(['items', 'login', 'pages', 'siteUrl', 'termsChecked']);
+    // 職員本人の ID を預かる方法は使えない。ログイン・ログアウトの確認が必要
+    expect(validate({ ...web, loginAccount: 'staff' }).loginAccount).toContain('使えません');
+    expect(validate({ ...web, loginAccount: '', manualLogin: false })).toMatchObject({ loginAccount: expect.any(String), manualLogin: expect.any(String) });
+    // 公式のデータ提供なら、ログインの欄はいらない
+    expect(validate({ ...web, webMethod: 'official', loginAccount: '', manualLogin: false })).toEqual({});
+    expect(validate({ ...web, webMethod: '' }).webMethod).toBeTruthy();
+    expect(validate({ ...web, login: 'no', webMethod: '' }).webMethod).toBeUndefined();
+  });
+
+  it('ログインが必要なサイトは readFrom に入れず、取り込み方・項目・紐づけ・Excel を依頼文に書く', () => {
+    const text = buildRequest(web);
+    expect(readFromHosts(web).hosts).toEqual([]);
+    expect(text).not.toContain('"readFrom"');
+    expect(text).toContain('## 情報の取り方（Web サイト）');
+    expect(text).toContain('- ログイン：必要');
+    expect(text).toContain('サイトから書き出したファイル');
+    expect(text).toContain('  https://bs.example-benefit.jp/member/history');
+    expect(text).toContain('  申込日、会員番号、氏名、メニュー名');
+    expect(text).toContain('会員番号で職員一覧と突き合わせる');
+    expect(text).toContain('アプリからサイトに接続しない');
+    expect(text).toContain('架空のデータ');
+    expect(text).toContain('.xlsx');
+    expect(text).toContain('- ログインする ID：会社（法人）の管理者用の ID');
+    expect(text).toContain('「サイトからログアウトしました」の確認欄');
+    expect(text).toContain('画面の表をコピーして貼り付けても取り込める');
+    expect(text).toContain('- 個人情報：扱う');
+    expect(text).toContain('実データを使う前に AI担当の確認を受ける');
+    expect(text).toContain('「ロボットではありません」などの確認を回避する自動操作はしない');
+  });
+
+  it('ログインが必要なサイトでも、公開ページはアプリが読む（readFrom）', () => {
+    const both = { ...web, publicPages: 'メニュー：https://www.example-benefit.jp/menu/' };
+    expect(readFromHosts(both).hosts).toEqual(['www.example-benefit.jp']);
+    const text = buildRequest(both);
+    expect(text).toContain('"readFrom": ["www.example-benefit.jp"]');
+    expect(text).toContain('readFrom には、上の公開ページのホストだけを書く');
+    expect(validate({ ...web, publicPages: 'メニュー一覧' }).publicPages).toBeTruthy();
+  });
+
+  it('公式のデータ提供：ログインの手順は入れず、架空の CSV で作る', () => {
+    const text = buildRequest({ ...web, webMethod: 'official', loginAccount: '', manualLogin: false });
+    expect(text).toContain('サービス会社から公式にデータをもらう');
+    expect(text).not.toContain('ログアウトしました');
+    expect(text).toContain('架空の CSV で作る');
+  });
+
+  it('ログイン不要なら、トップとページの URL のホストを readFrom にする', () => {
+    const open = { ...web, login: 'no' as const, webMethod: '' as const };
+    expect(readFromHosts(open).hosts).toEqual(['bs.example-benefit.jp']);
+    expect(buildRequest(open)).toContain('"readFrom": ["bs.example-benefit.jp"]');
+    expect(requirementsSection(open)).toContain('読むサイト（任意。外部サイトを読む場合だけ）：bs.example-benefit.jp');
+  });
+
+  it('使わないときは依頼文に出さない。以前の「読むサイト」の下書きは新しい欄に移す', () => {
+    expect(buildRequest(filled)).not.toContain('情報の取り方');
+    expect(migrateDraft({ ...filled, readFrom: 'https://www.midac.jp/news/' })).toMatchObject({ useWeb: true, siteUrl: 'https://www.midac.jp/news/', login: 'no', readFrom: '' });
+  });
+
+  it('画面：チェックすると欄が出て、ログイン必要なら取り込み方を選べる', async () => {
+    localStorage.clear();
+    const user = userEvent.setup();
+    render(<CreatePage />);
+    expect(screen.queryByLabelText(/情報を取るサイト/)).not.toBeInTheDocument();
+    await user.click(screen.getByLabelText(/Web サイトの情報を使うアプリ/));
+    await user.type(screen.getByLabelText(/情報を取るサイト/), 'https://bs.example-benefit.jp/');
+    await user.click(screen.getByLabelText(/必要（ID・パスワード/));
+    expect(screen.getByText(/アプリから直接は読めません/)).toBeInTheDocument();
+    await user.click(screen.getByLabelText(/書き出したファイル/));
+    expect(screen.getByLabelText(/画面の表のコピーでも取り込める/)).toBeChecked();
+    await user.click(screen.getByLabelText(/職員一人ひとりの ID/));
+    expect(screen.getByLabelText(/ログイン・情報の取り出し・ログアウトは担当者が自分で行う/)).not.toBeChecked();
+    await user.click(screen.getByRole('button', { name: 'Claude Code への依頼文を作る' }));
+    expect(screen.getByText(/預かってログインする方法は使えません/)).toBeInTheDocument();
+    localStorage.clear();
   });
 });
 
