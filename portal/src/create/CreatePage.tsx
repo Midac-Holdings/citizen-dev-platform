@@ -2,7 +2,9 @@ import { useState, type FormEvent } from 'react';
 import {
   ACCESS_OPTIONS,
   EMPTY,
+  LOGIN_ACCOUNTS,
   WEB_METHODS,
+  needsManualLogin,
   buildMembersNotice,
   buildRequest,
   isRestricted,
@@ -13,6 +15,7 @@ import {
   validate,
   type AccessOption,
   type Requirements,
+  type LoginAccount,
   type WebMethod,
 } from './requirements';
 import { BrandBar } from '../components/BrandBar';
@@ -235,6 +238,34 @@ export default function CreatePage() {
                       ))}
                     </div>
                     {field('webMethod')}
+                    {form.webMethod === 'file' && (
+                      <label className="check">
+                        <input type="checkbox" checked={form.pasteToo} onChange={(e) => update('pasteToo', e.target.checked)} />
+                        書き出しの機能がないときのため、画面の表のコピーでも取り込めるようにする
+                      </label>
+                    )}
+                    {form.webMethod === 'official' && (
+                      <p className="hint">サービス会社（契約窓口）に、法人向けの利用データの提供を依頼してください。受け取り方は AI担当と相談します。形式がわかるまでは、架空のデータで作ります。</p>
+                    )}
+                    {needsManualLogin(form) && (
+                      <>
+                        <div className="radios" role="radiogroup" aria-label="ログインする ID">
+                          <span className="radios__label">だれの ID でログインしますか？</span>
+                          {(Object.keys(LOGIN_ACCOUNTS) as LoginAccount[]).map((k) => (
+                            <label key={k} className="radio">
+                              <input type="radio" name="loginAccount" checked={form.loginAccount === k} onChange={() => update('loginAccount', k)} />
+                              {LOGIN_ACCOUNTS[k]}
+                            </label>
+                          ))}
+                        </div>
+                        {field('loginAccount')}
+                        <label>
+                          アプリが直接読む公開ページ（任意。同じサイトでログインなしで見られるページ）
+                          <textarea rows={2} value={form.publicPages} onChange={(e) => update('publicPages', e.target.value)} placeholder="例：https://www.example.co.jp/menu/" />
+                        </label>
+                        {field('publicPages')}
+                      </>
+                    )}
                   </>
                 )}
                 <label>
@@ -265,9 +296,31 @@ export default function CreatePage() {
                     placeholder="例：1行1件。A列 職員番号、B列 氏名、C列 所属、D列 申込日、E列 メニュー名、F列 補助金額"
                   />
                 </label>
-                <p className="hint">
-                  見本のファイル（個人情報を消したもの）があれば、Claude Code のチャットで渡せます。職員の情報は個人情報なので、テストは架空のデータで行い、実データを扱う前に AI担当に相談してください。
-                </p>
+                <label className="check">
+                  <input type="checkbox" checked={form.personalInfo} onChange={(e) => update('personalInfo', e.target.checked)} />
+                  職員などの個人情報（氏名・利用状況など）を扱う
+                </label>
+                {form.personalInfo && (
+                  <p className="hint">テスト・部内テストは架空のデータで行い、実データを使う前に AI担当に相談してください。データは利用者のブラウザの中だけに置かれ、どこにも送られません。</p>
+                )}
+                <p className="hint">見本のファイル（個人情報を消したもの）があれば、Claude Code のチャットで渡せます。</p>
+                <div className="confirms">
+                  <span className="radios__label">確認</span>
+                  <label className="check">
+                    <input type="checkbox" checked={form.termsChecked} onChange={(e) => update('termsChecked', e.target.checked)} />
+                    サイトの利用規約で、情報の読み取り・書き出し・社内での利用が禁止されていないことを確認した
+                  </label>
+                  {field('termsChecked')}
+                  {needsManualLogin(form) && (
+                    <>
+                      <label className="check">
+                        <input type="checkbox" checked={form.manualLogin} onChange={(e) => update('manualLogin', e.target.checked)} />
+                        ログイン・情報の取り出し・ログアウトは担当者が自分で行う（アプリはサイトにログインしない。「ロボットではありません」などの確認を回避する自動操作はしない）
+                      </label>
+                      {field('manualLogin')}
+                    </>
+                  )}
+                </div>
               </>
             )}
           </fieldset>

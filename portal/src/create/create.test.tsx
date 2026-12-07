@@ -23,6 +23,12 @@ const filled: Requirements = {
   items: '',
   linkKey: '',
   output: '',
+  loginAccount: '',
+  publicPages: '',
+  pasteToo: true,
+  personalInfo: false,
+  termsChecked: false,
+  manualLogin: false,
 };
 
 describe('申請内容（①〜⑤）', () => {
@@ -121,12 +127,21 @@ describe('Web サイトの情報を使う', () => {
     items: '申込日、会員番号、氏名、メニュー名',
     linkKey: '会員番号で職員一覧と突き合わせる',
     output: 'A列 職員番号、B列 氏名',
+    loginAccount: 'admin',
+    personalInfo: true,
+    termsChecked: true,
+    manualLogin: true,
   };
 
   it('必要な欄を確かめる', () => {
     expect(validate(web)).toEqual({});
-    const e = validate({ ...web, siteUrl: 'bs', login: '', pages: '', items: '' });
-    expect(Object.keys(e).sort()).toEqual(['items', 'login', 'pages', 'siteUrl']);
+    const e = validate({ ...web, siteUrl: 'bs', login: '', pages: '', items: '', termsChecked: false });
+    expect(Object.keys(e).sort()).toEqual(['items', 'login', 'pages', 'siteUrl', 'termsChecked']);
+    // 職員本人の ID を預かる方法は使えない。ログイン・ログアウトの確認が必要
+    expect(validate({ ...web, loginAccount: 'staff' }).loginAccount).toContain('使えません');
+    expect(validate({ ...web, loginAccount: '', manualLogin: false })).toMatchObject({ loginAccount: expect.any(String), manualLogin: expect.any(String) });
+    // 公式のデータ提供なら、ログインの欄はいらない
+    expect(validate({ ...web, webMethod: 'official', loginAccount: '', manualLogin: false })).toEqual({});
     expect(validate({ ...web, webMethod: '' }).webMethod).toBeTruthy();
     expect(validate({ ...web, login: 'no', webMethod: '' }).webMethod).toBeUndefined();
   });
@@ -144,6 +159,28 @@ describe('Web サイトの情報を使う', () => {
     expect(text).toContain('アプリからサイトに接続しない');
     expect(text).toContain('架空のデータ');
     expect(text).toContain('.xlsx');
+    expect(text).toContain('- ログインする ID：会社（法人）の管理者用の ID');
+    expect(text).toContain('「サイトからログアウトしました」の確認欄');
+    expect(text).toContain('画面の表をコピーして貼り付けても取り込める');
+    expect(text).toContain('- 個人情報：扱う');
+    expect(text).toContain('実データを使う前に AI担当の確認を受ける');
+    expect(text).toContain('「ロボットではありません」などの確認を回避する自動操作はしない');
+  });
+
+  it('ログインが必要なサイトでも、公開ページはアプリが読む（readFrom）', () => {
+    const both = { ...web, publicPages: 'メニュー：https://www.example-benefit.jp/menu/' };
+    expect(readFromHosts(both).hosts).toEqual(['www.example-benefit.jp']);
+    const text = buildRequest(both);
+    expect(text).toContain('"readFrom": ["www.example-benefit.jp"]');
+    expect(text).toContain('readFrom には、上の公開ページのホストだけを書く');
+    expect(validate({ ...web, publicPages: 'メニュー一覧' }).publicPages).toBeTruthy();
+  });
+
+  it('公式のデータ提供：ログインの手順は入れず、架空の CSV で作る', () => {
+    const text = buildRequest({ ...web, webMethod: 'official', loginAccount: '', manualLogin: false });
+    expect(text).toContain('サービス会社から公式にデータをもらう');
+    expect(text).not.toContain('ログアウトしました');
+    expect(text).toContain('架空の CSV で作る');
   });
 
   it('ログイン不要なら、トップとページの URL のホストを readFrom にする', () => {
@@ -167,7 +204,12 @@ describe('Web サイトの情報を使う', () => {
     await user.type(screen.getByLabelText(/情報を取るサイト/), 'https://bs.example-benefit.jp/');
     await user.click(screen.getByLabelText(/必要（ID・パスワード/));
     expect(screen.getByText(/アプリから直接は読めません/)).toBeInTheDocument();
-    expect(screen.getByLabelText(/書き出したファイル/)).toBeInTheDocument();
+    await user.click(screen.getByLabelText(/書き出したファイル/));
+    expect(screen.getByLabelText(/画面の表のコピーでも取り込める/)).toBeChecked();
+    await user.click(screen.getByLabelText(/職員一人ひとりの ID/));
+    expect(screen.getByLabelText(/ログイン・情報の取り出し・ログアウトは担当者が自分で行う/)).not.toBeChecked();
+    await user.click(screen.getByRole('button', { name: 'Claude Code への依頼文を作る' }));
+    expect(screen.getByText(/預かってログインする方法は使えません/)).toBeInTheDocument();
     localStorage.clear();
   });
 });
