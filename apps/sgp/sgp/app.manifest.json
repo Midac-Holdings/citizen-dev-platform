@@ -1,0 +1,18 @@
+{
+  "name": "HPから転記補助アプリ",
+  "description": "ホームページで調べた情報をメモしておき、検索・コピー・CSV（Excel）保存ができます。",
+  "category": "お知らせ・情報",
+  "icon": "📝",
+  "color": "#3a86ff",
+  "owner": "SGP",
+  "status": "available",
+  "access": [
+    "authenticated"
+  ],
+  "request": {
+    "summary": "HPから必要情報を自分がとってくるので、それをメモしておくアプリ",
+    "access": "全社員",
+    "currentWork": "Excel の予約表への手入力と、空き状況の電話での問い合わせ",
+    "hoursPerMonth": 5
+  }
+}
