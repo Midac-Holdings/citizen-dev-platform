@@ -108,7 +108,7 @@ button, input { font: inherit; }
 }
 
 /* トップの「アプリを作る」ボタン */
-.hero__actions { margin-top: 20px; }
+.hero__actions { margin-top: 20px; display: flex; flex-wrap: wrap; gap: 10px; }
 .create-button {
   display: inline-flex; align-items: center; gap: 6px;
   padding: 12px 22px; border-radius: 999px;
@@ -119,6 +119,9 @@ button, input { font: inherit; }
 }
 .create-button:hover { transform: translateY(-1px); box-shadow: 0 12px 26px rgba(237, 108, 32, 0.45); }
 .create-button:focus-visible { outline: 3px solid #ffd166; outline-offset: 2px; }
+/* 「アップデートする」：「アプリを作る」と並べ、白地で区別する */
+.create-button--update { background: #fff; color: var(--orange); box-shadow: 0 8px 20px rgba(20, 38, 92, 0.18); }
+.create-button--update:hover { box-shadow: 0 12px 26px rgba(20, 38, 92, 0.28); }
 
 .main { padding: 0 16px 56px; margin-top: -36px; }
 
@@ -314,10 +317,10 @@ a.ranking__row:focus-visible { outline: 3px solid var(--brand-500); outline-offs
 }
 .create-card h2 { margin: 0 0 4px; font-size: 1.1rem; }
 .create-card label { display: grid; gap: 4px; font-weight: 700; font-size: 0.92rem; }
-.create-card input, .create-card textarea {
+.create-card input, .create-card textarea, .create-card select {
   font: inherit; padding: 10px 12px; border: 2px solid var(--line); border-radius: 10px; min-width: 0; background: #fff;
 }
-.create-card input:focus, .create-card textarea:focus { outline: none; border-color: var(--brand-500); }
+.create-card input:focus, .create-card textarea:focus, .create-card select:focus { outline: none; border-color: var(--brand-500); }
 .create-card fieldset { border: 0; padding: 0; margin: 0; display: grid; gap: 8px; }
 .create-card legend { font-weight: 700; font-size: 0.92rem; margin-bottom: 4px; }
 .radios { display: flex; flex-wrap: wrap; gap: 8px 16px; }

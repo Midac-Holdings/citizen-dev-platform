@@ -101,6 +101,7 @@ export default function App({ apps: allApps = portalApps, loadViewer, loadRankin
           )}
           <div className="hero__actions">
             <a className="create-button" href="/create/">＋ アプリを作る</a>
+            <a className="create-button create-button--update" href="/update/">↻ アプリをアップデートする</a>
           </div>
         </div>
       </header>
