@@ -108,7 +108,7 @@ button, input { font: inherit; }
 }
 
 /* トップの「アプリを作る」ボタン */
-.hero__actions { margin-top: 20px; display: flex; flex-wrap: wrap; gap: 10px; }
+.hero__actions { margin-top: 20px; display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
 .create-button {
   display: inline-flex; align-items: center; gap: 6px;
   padding: 12px 22px; border-radius: 999px;
@@ -120,7 +120,7 @@ button, input { font: inherit; }
 .create-button:hover { transform: translateY(-1px); box-shadow: 0 12px 26px rgba(237, 108, 32, 0.45); }
 .create-button:focus-visible { outline: 3px solid #ffd166; outline-offset: 2px; }
 /* 「アップデートする」：「アプリを作る」と並べ、白地で区別する */
-.create-button--update { background: #fff; color: var(--orange); box-shadow: 0 8px 20px rgba(20, 38, 92, 0.18); }
+.create-button--update { padding: 8px 16px; font-size: 0.88rem; background: #fff; color: var(--orange); box-shadow: 0 6px 16px rgba(20, 38, 92, 0.18); }
 .create-button--update:hover { box-shadow: 0 12px 26px rgba(20, 38, 92, 0.28); }
 
 .main { padding: 0 16px 56px; margin-top: -36px; }
