@@ -30,15 +30,25 @@ const ROSTER: Record<string, string> = {
 function seedRoster() {
   localStorage.setItem(
     'bm-equipment.members',
-    JSON.stringify(Object.fromEntries(Object.entries(ROSTER).map(([grade, email]) => [email, grade]))),
+    JSON.stringify(
+      Object.fromEntries(Object.entries(ROSTER).map(([grade, email]) => [email, { name: `${grade}テスト`, grade }])),
+    ),
   );
 }
 
 /** そのグレードの人のメールアドレスを入れる */
 async function chooseRole(grade: string) {
+  await signIn(ROSTER[grade]);
+}
+
+/** 右上でメールアドレスを入れる（試作用。本番は Microsoft 365 から読み取る予定） */
+async function signIn(email: string) {
+  const change = screen.queryByRole('button', { name: 'メールアドレスを変える（試作用）' });
+  if (change) await userEvent.click(change);
   const box = screen.getByLabelText(/あなたのメールアドレス/);
   await userEvent.clear(box);
-  await userEvent.type(box, ROSTER[grade]);
+  await userEvent.type(box, email);
+  await userEvent.click(screen.getByRole('button', { name: '決定' }));
 }
 
 afterEach(() => {
@@ -183,15 +193,17 @@ describe('備品申請', () => {
     render(<App />);
     await apply('ボールペン', '1000');
     go('#/admin');
-    const box = screen.getByLabelText('メールアドレスとグレードの名簿（CSV）');
+    const box = screen.getByLabelText(/名簿（CSV/);
     await userEvent.clear(box);
-    await userEvent.type(box, 'メールアドレス,グレード{enter}g-cho@example.com,G長');
+    await userEvent.type(box, '名前,メールアドレス,グレード{enter}見本 花子,g-cho@example.com,G長');
     await userEvent.click(screen.getByRole('button', { name: '一覧を読み込む' }));
     expect(screen.getByRole('status')).toHaveTextContent('1人分を読み込みました');
 
     go('#');
-    await userEvent.type(screen.getByLabelText(/あなたのメールアドレス/), 'G-CHO@example.com');
-    expect(screen.getByText(/あなたのグレードは「G長」です/)).toBeInTheDocument();
+    await signIn('G-CHO@example.com');
+    const who = screen.getByLabelText('ログイン中の人');
+    expect(who).toHaveTextContent('見本 花子G長');
+    expect(screen.getByText(/見本 花子さん（G長）が承認する番の申請です/)).toBeInTheDocument();
     expect(screen.getByRole('table', { name: '自分が承認するもの' })).toHaveTextContent('ボールペン');
   });
 
@@ -199,8 +211,8 @@ describe('備品申請', () => {
     seedRoster();
     render(<App />);
     await apply('ボールペン', '1000');
-    await userEvent.type(screen.getByLabelText(/あなたのメールアドレス/), 'someone@example.com');
-    expect(screen.getByText(/名簿にないため、承認の権限はありません/)).toBeInTheDocument();
+    await signIn('someone@example.com');
+    expect(screen.getByLabelText('ログイン中の人')).toHaveTextContent('someone@example.com（名簿にありません）');
     expect(screen.queryByRole('table', { name: '自分が承認するもの' })).not.toBeInTheDocument();
     expect(screen.queryByLabelText(/あなたの役職/)).not.toBeInTheDocument();
 
@@ -208,11 +220,18 @@ describe('備品申請', () => {
     expect(screen.queryByRole('button', { name: '承認' })).not.toBeInTheDocument();
   });
 
+  it('以前の版で保存した名簿（メールアドレス → グレード）もそのまま使える', async () => {
+    localStorage.setItem('bm-equipment.members', JSON.stringify({ 'old@example.com': 'G長' }));
+    render(<App />);
+    await signIn('old@example.com');
+    expect(screen.getByLabelText('ログイン中の人')).toHaveTextContent('old@example.comG長');
+  });
+
   it('以前の版で自分で選んだ役職は使われない', () => {
     seedRoster();
     localStorage.setItem('bm-equipment.me', JSON.stringify({ email: '', role: '社長' }));
     render(<App />);
-    expect(screen.getByText(/名簿に登録されたメールアドレスを入れると/)).toBeInTheDocument();
+    expect(screen.getByText(/名簿に登録されている人には/)).toBeInTheDocument();
   });
 
   it('管理者ページで決裁権限の表を差し替えられる', async () => {

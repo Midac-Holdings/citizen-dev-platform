@@ -13,6 +13,7 @@ import {
   saveMembers,
   saveRules,
   type AuthorityRule,
+  type Member,
   type Members,
   type Role,
 } from './authority';
@@ -56,8 +57,8 @@ function saveMe(me: Me) {
   }
 }
 
-/** グレードは、管理者ページの名簿とメールアドレスの照合でだけ決まる（自己申告はできない） */
-function myRole(me: Me, members: Members): Role | null {
+/** 名前とグレードは、管理者ページの名簿とメールアドレスの照合でだけ決まる（自己申告はできない） */
+function findMember(me: Me, members: Members): Member | null {
   return (me.email.trim() && members[normalizeEmail(me.email)]) || null;
 }
 
@@ -118,7 +119,8 @@ export default function App() {
     saveMe(next);
   }
 
-  const role = myRole(me, members);
+  const member = findMember(me, members);
+  const role = member?.grade ?? null;
 
   return (
     <div className="page">
@@ -126,11 +128,14 @@ export default function App() {
         試作版：申請内容はこのブラウザ内にだけ保存されます（総務Gや承認者には届きません。メールも自動では送られません）
       </p>
       <header className="header">
-        {route.page === 'home' ? (
-          <a className="back" href="/">← ポータルに戻る</a>
-        ) : (
-          <a className="back" href="#">← 備品申請のトップに戻る</a>
-        )}
+        <div className="header-top">
+          {route.page === 'home' ? (
+            <a className="back" href="/">← ポータルに戻る</a>
+          ) : (
+            <a className="back" href="#">← 備品申請のトップに戻る</a>
+          )}
+          <Who me={me} member={member} updateMe={updateMe} />
+        </div>
         <h1>📦 備品申請{route.page === 'admin' ? '（管理者ページ）' : ''}</h1>
       </header>
 
@@ -139,9 +144,8 @@ export default function App() {
           rules={rules}
           requests={requests}
           update={update}
-          me={me}
-          updateMe={updateMe}
           role={role}
+          member={member}
         />
       )}
       {route.page === 'request' && (
@@ -165,17 +169,61 @@ export default function App() {
   );
 }
 
+/* ───────── 右上：ログイン中の人（名前とグレード） ───────── */
+
+function Who(props: { me: Me; member: Member | null; updateMe: (me: Me) => void }) {
+  const { me, member, updateMe } = props;
+  const [open, setOpen] = useState(me.email.trim() === '');
+  const [email, setEmail] = useState(me.email);
+
+  function submit(e: FormEvent) {
+    e.preventDefault();
+    updateMe({ email: email.trim() });
+    setOpen(false);
+  }
+
+  return (
+    <div className="who" aria-label="ログイン中の人">
+      {me.email.trim() !== '' && !open && (
+        <p className="who-name">
+          {member ? (
+            <>
+              👤 <strong>{member.name || me.email}</strong>
+              <span className="who-grade">{member.grade}</span>
+            </>
+          ) : (
+            <>👤 {me.email}（名簿にありません）</>
+          )}
+        </p>
+      )}
+      {open ? (
+        <form className="who-form" onSubmit={submit}>
+          <label>
+            あなたのメールアドレス（試作用）
+            <input type="email" value={email} onChange={(e) => setEmail(e.target.value)} placeholder="例：taro@example.com" />
+          </label>
+          <button type="submit">決定</button>
+          <p className="who-note">本番では Microsoft 365 のログインから自動で読み取る予定です（試作の間だけ手で入れます）</p>
+        </form>
+      ) : (
+        <button type="button" className="who-change" onClick={() => setOpen(true)}>
+          メールアドレスを変える（試作用）
+        </button>
+      )}
+    </div>
+  );
+}
+
 /* ───────── トップページ ───────── */
 
 function Home(props: {
   rules: AuthorityRule[];
   requests: EquipmentRequest[];
   update: (next: EquipmentRequest[]) => void;
-  me: Me;
-  updateMe: (me: Me) => void;
   role: Role | null;
+  member: Member | null;
 }) {
-  const { rules, requests, update, me, updateMe, role } = props;
+  const { rules, requests, update, role, member } = props;
   const [kind, setKind] = useState<Kind>(KINDS[0]);
   const [item, setItem] = useState('');
   const [quantity, setQuantity] = useState('1');
@@ -272,26 +320,13 @@ function Home(props: {
 
       <section className="card" aria-labelledby="approve-title">
         <h2 id="approve-title">自分が承認するもの</h2>
-        <div className="me">
-          <label>
-            あなたのメールアドレス（試作用。本番では Microsoft 365 のログインから自動で読み取る予定）
-            <input
-              type="email"
-              value={me.email}
-              onChange={(e) => updateMe({ ...me, email: e.target.value })}
-              placeholder="例：taro@example.com"
-            />
-          </label>
-          {me.email.trim() === '' ? null : role ? (
-            <p className="muted small">名簿から、あなたのグレードは「{role}」です。</p>
-          ) : (
-            <p className="muted small">
-              このメールアドレスは名簿にないため、承認の権限はありません（名簿は管理者ページで登録します）。
-            </p>
-          )}
-        </div>
+        {member && (
+          <p className="muted small">
+            {member.name || 'あなた'}さん（{member.grade}）が承認する番の申請です。
+          </p>
+        )}
         {role === null ? (
-          <p className="muted">名簿に登録されたメールアドレスを入れると、あなたが承認する申請がここに出ます。</p>
+          <p className="muted">名簿に登録されている人には、承認する番の申請がここに出ます（右上に名前とグレードが出ていない人は、名簿にありません）。</p>
         ) : toApprove.length === 0 ? (
           <p className="muted">いま、あなたが承認する申請はありません。</p>
         ) : (
@@ -626,14 +661,14 @@ function Admin(props: {
       </section>
 
       <section className="card">
-        <h2>メールアドレスとグレードの名簿</h2>
+        <h2>名前・メールアドレス・グレードの名簿</h2>
         <p className="muted small">
-          トップページのメールアドレスをこの名簿と照合し、その人のグレードを決めます（自分でグレードを選ぶことはできません）。
-          1行に「メールアドレス,グレード」を書きます。Excel からコピーして貼り付けても使えます。
+          ログイン中の人のメールアドレスをこの名簿と照合し、画面右上に名前とグレードを出します（自分でグレードを選ぶことはできません）。
+          1行に「名前,メールアドレス,グレード」を書きます。グレードは決裁権限の表の役職（G長、部長・室長 など）です。Excel からコピーして貼り付けても使えます。
           （試作版のため、このブラウザの中にだけ保存されます。本番で社員の一覧を使うときは AI担当に相談します）
         </p>
         <label>
-          メールアドレスとグレードの名簿（CSV）
+          名簿（CSV：名前,メールアドレス,グレード）
           <textarea value={membersText} onChange={(e) => setMembersText(e.target.value)} rows={6} />
         </label>
         {membersMsg && (

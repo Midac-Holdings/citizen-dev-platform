@@ -32,7 +32,7 @@ export const DEFAULT_RULES: AuthorityRule[] = [
 ];
 
 export const RULES_CSV_HEADER = '上限金額（円・空欄は上限なし）,起案承認者,合議者,決裁者';
-export const MEMBERS_CSV_HEADER = 'メールアドレス,グレード';
+export const MEMBERS_CSV_HEADER = '名前,メールアドレス,グレード';
 
 const RULES_KEY = 'bm-equipment.authority-rules';
 const MEMBERS_KEY = 'bm-equipment.members';
@@ -128,24 +128,31 @@ export function saveRules(rules: AuthorityRule[] | null): void {
   }
 }
 
-/** メールアドレスとグレードの名簿（このブラウザ内にだけ保存） */
-export type Members = Record<string, Role>;
+/** 名前・メールアドレス・グレードの名簿（このブラウザ内にだけ保存）。キーはメールアドレス（小文字） */
+export interface Member {
+  name: string;
+  grade: Role;
+}
+export type Members = Record<string, Member>;
 
 export function normalizeEmail(email: string): string {
   return email.trim().toLowerCase();
 }
 
 export function membersToCsv(members: Members): string {
-  return [MEMBERS_CSV_HEADER, ...Object.entries(members).map(([email, role]) => `${email},${role}`)].join('\n');
+  return [MEMBERS_CSV_HEADER, ...Object.entries(members).map(([email, m]) => `${m.name},${email},${m.grade}`)].join('\n');
 }
 
+/** 「名前,メールアドレス,グレード」（以前の「メールアドレス,グレード」も可）を読む */
 export function parseMembersCsv(text: string): { members: Members } | { error: string } {
   const members: Members = {};
-  const rows = splitLines(text).filter((cells) => !cells[0].startsWith('メール'));
-  for (const [i, [email = '', role = '']] of rows.entries()) {
-    if (!/^[^@\s]+@[^@\s]+$/.test(email)) return { error: `${i + 1}行目：メールアドレスの形ではありません` };
-    if (!isRole(role)) return { error: `${i + 1}行目：グレード「${role}」は一覧にありません` };
-    members[normalizeEmail(email)] = role;
+  const rows = splitLines(text).filter((cells) => !/^(名前|氏名|メール)/.test(cells[0]));
+  for (const [i, cells] of rows.entries()) {
+    const line = `${i + 1}行目`;
+    const [name, email, grade] = cells.length >= 3 ? cells : ['', cells[0] ?? '', cells[1] ?? ''];
+    if (!/^[^@\s]+@[^@\s]+$/.test(email)) return { error: `${line}：メールアドレスの形ではありません` };
+    if (!isRole(grade)) return { error: `${line}：グレード「${grade}」は一覧にありません` };
+    members[normalizeEmail(email)] = { name, grade };
   }
   return { members };
 }
@@ -153,7 +160,14 @@ export function parseMembersCsv(text: string): { members: Members } | { error: s
 export function loadMembers(): Members {
   try {
     const raw = localStorage.getItem(MEMBERS_KEY);
-    return raw ? (JSON.parse(raw) as Members) : {};
+    const data = raw ? (JSON.parse(raw) as Record<string, Member | string>) : {};
+    const members: Members = {};
+    for (const [email, v] of Object.entries(data)) {
+      // 以前の版は「メールアドレス → グレード」だけを保存していた
+      const m = typeof v === 'string' ? { name: '', grade: v } : v;
+      if (m && isRole(m.grade)) members[email] = { name: typeof m.name === 'string' ? m.name : '', grade: m.grade };
+    }
+    return members;
   } catch {
     return {};
   }

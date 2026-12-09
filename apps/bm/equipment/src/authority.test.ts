@@ -43,8 +43,12 @@ describe('決裁権限の表（職務権限規程 別表１：書籍・事務用
     expect(parseRulesCsv('500,,,G長')).toEqual({ error: '最後の行の上限金額は空欄（上限なし）にしてください' });
   });
 
-  it('メールアドレスと役職の一覧を読む（大文字・小文字は区別しない）', () => {
-    expect(parseMembersCsv('メールアドレス,役職\nA@Example.com,社長')).toEqual({ members: { 'a@example.com': '社長' } });
+  it('名前・メールアドレス・グレードの名簿を読む（大文字・小文字は区別しない）', () => {
+    expect(parseMembersCsv('名前,メールアドレス,グレード\n見本 太郎,A@Example.com,社長')).toEqual({
+      members: { 'a@example.com': { name: '見本 太郎', grade: '社長' } },
+    });
+    expect(parseMembersCsv('b@example.com,G長')).toEqual({ members: { 'b@example.com': { name: '', grade: 'G長' } } });
+    expect(parseMembersCsv('見本 太郎,b@example.com,課長')).toEqual({ error: '1行目：グレード「課長」は一覧にありません' });
     expect(parseMembersCsv('abc,社長')).toEqual({ error: '1行目：メールアドレスの形ではありません' });
   });
 });
