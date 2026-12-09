@@ -32,7 +32,7 @@ export const DEFAULT_RULES: AuthorityRule[] = [
 ];
 
 export const RULES_CSV_HEADER = '上限金額（円・空欄は上限なし）,起案承認者,合議者,決裁者';
-export const MEMBERS_CSV_HEADER = 'メールアドレス,役職';
+export const MEMBERS_CSV_HEADER = 'メールアドレス,グレード';
 
 const RULES_KEY = 'bm-equipment.authority-rules';
 const MEMBERS_KEY = 'bm-equipment.members';
@@ -128,7 +128,7 @@ export function saveRules(rules: AuthorityRule[] | null): void {
   }
 }
 
-/** メールアドレスと役職の対応（このブラウザ内にだけ保存） */
+/** メールアドレスとグレードの名簿（このブラウザ内にだけ保存） */
 export type Members = Record<string, Role>;
 
 export function normalizeEmail(email: string): string {
@@ -144,7 +144,7 @@ export function parseMembersCsv(text: string): { members: Members } | { error: s
   const rows = splitLines(text).filter((cells) => !cells[0].startsWith('メール'));
   for (const [i, [email = '', role = '']] of rows.entries()) {
     if (!/^[^@\s]+@[^@\s]+$/.test(email)) return { error: `${i + 1}行目：メールアドレスの形ではありません` };
-    if (!isRole(role)) return { error: `${i + 1}行目：役職「${role}」は役職の一覧にありません` };
+    if (!isRole(role)) return { error: `${i + 1}行目：グレード「${role}」は一覧にありません` };
     members[normalizeEmail(email)] = role;
   }
   return { members };

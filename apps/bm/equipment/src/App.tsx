@@ -35,17 +35,17 @@ import {
 
 interface Me {
   email: string;
-  role: Role | null;
 }
 const ME_KEY = 'bm-equipment.me';
 
 function loadMe(): Me {
   try {
     const raw = localStorage.getItem(ME_KEY);
-    const me = raw ? (JSON.parse(raw) as Me) : null;
-    return { email: me?.email ?? '', role: me?.role && ROLES.includes(me.role) ? me.role : null };
+    const me = raw ? (JSON.parse(raw) as Partial<Me>) : null;
+    // 以前の版で自分で選んだ役職は使わない（グレードは名簿でだけ決まる）
+    return { email: typeof me?.email === 'string' ? me.email : '' };
   } catch {
-    return { email: '', role: null };
+    return { email: '' };
   }
 }
 function saveMe(me: Me) {
@@ -56,10 +56,9 @@ function saveMe(me: Me) {
   }
 }
 
-/** メールアドレスが権限表にあれば、その役職。なければ自分で選んだ役職（試作用の仮定） */
-function myRole(me: Me, members: Members): { role: Role | null; fromTable: boolean } {
-  const found = me.email ? members[normalizeEmail(me.email)] : undefined;
-  return found ? { role: found, fromTable: true } : { role: me.role, fromTable: false };
+/** グレードは、管理者ページの名簿とメールアドレスの照合でだけ決まる（自己申告はできない） */
+function myRole(me: Me, members: Members): Role | null {
+  return (me.email.trim() && members[normalizeEmail(me.email)]) || null;
 }
 
 type Route = { page: 'home' } | { page: 'request'; id: string } | { page: 'admin' };
@@ -119,7 +118,7 @@ export default function App() {
     saveMe(next);
   }
 
-  const { role, fromTable } = myRole(me, members);
+  const role = myRole(me, members);
 
   return (
     <div className="page">
@@ -143,7 +142,6 @@ export default function App() {
           me={me}
           updateMe={updateMe}
           role={role}
-          fromTable={fromTable}
         />
       )}
       {route.page === 'request' && (
@@ -176,9 +174,8 @@ function Home(props: {
   me: Me;
   updateMe: (me: Me) => void;
   role: Role | null;
-  fromTable: boolean;
 }) {
-  const { rules, requests, update, me, updateMe, role, fromTable } = props;
+  const { rules, requests, update, me, updateMe, role } = props;
   const [kind, setKind] = useState<Kind>(KINDS[0]);
   const [item, setItem] = useState('');
   const [quantity, setQuantity] = useState('1');
@@ -277,7 +274,7 @@ function Home(props: {
         <h2 id="approve-title">自分が承認するもの</h2>
         <div className="me">
           <label>
-            あなたのメールアドレス（試作用）
+            あなたのメールアドレス（試作用。本番では Microsoft 365 のログインから自動で読み取る予定）
             <input
               type="email"
               value={me.email}
@@ -285,25 +282,16 @@ function Home(props: {
               placeholder="例：taro@example.com"
             />
           </label>
-          {fromTable ? (
-            <p className="muted small">権限表から、あなたの役職は「{role}」です。</p>
+          {me.email.trim() === '' ? null : role ? (
+            <p className="muted small">名簿から、あなたのグレードは「{role}」です。</p>
           ) : (
-            <label>
-              あなたの役職（試作用の仮定）
-              <select
-                value={me.role ?? ''}
-                onChange={(e) => updateMe({ ...me, role: e.target.value === '' ? null : (e.target.value as Role) })}
-              >
-                <option value="">選んでください</option>
-                {ROLES.map((r) => (
-                  <option key={r}>{r}</option>
-                ))}
-              </select>
-            </label>
+            <p className="muted small">
+              このメールアドレスは名簿にないため、承認の権限はありません（名簿は管理者ページで登録します）。
+            </p>
           )}
         </div>
         {role === null ? (
-          <p className="muted">役職を選ぶと、あなたが承認する申請がここに出ます。</p>
+          <p className="muted">名簿に登録されたメールアドレスを入れると、あなたが承認する申請がここに出ます。</p>
         ) : toApprove.length === 0 ? (
           <p className="muted">いま、あなたが承認する申請はありません。</p>
         ) : (
@@ -520,7 +508,7 @@ function RequestPage(props: {
         ) : (
           <p className="muted">
             {step
-              ? `いまは「${step.role}」の${step.kind}待ちです。${role ? `あなた（${role}）の番ではありません。` : 'トップページで役職を選ぶと、自分の番のときに承認できます。'}`
+              ? `いまは「${step.role}」の${step.kind}待ちです。${role ? `あなた（${role}）の番ではありません。` : '名簿に登録された人が、自分の番のときに承認できます。'}`
               : `この申請は「${req.status}」です。`}
           </p>
         )}
@@ -621,7 +609,7 @@ function Admin(props: {
           表を差し替える（CSV。Excel からコピーして貼り付けても使えます）
           <textarea value={rulesText} onChange={(e) => setRulesText(e.target.value)} rows={6} />
         </label>
-        <p className="muted small">使える役職：{ROLES.join('、')}</p>
+        <p className="muted small">使えるグレード（役職）：{ROLES.join('、')}</p>
         {rulesMsg && (
           <p className={rulesMsg.ok ? 'done' : 'error'} role={rulesMsg.ok ? 'status' : 'alert'}>
             {rulesMsg.text}
@@ -638,13 +626,14 @@ function Admin(props: {
       </section>
 
       <section className="card">
-        <h2>メールアドレスと役職</h2>
+        <h2>メールアドレスとグレードの名簿</h2>
         <p className="muted small">
-          トップページで入力されたメールアドレスをここで照合し、その人の役職を決めます。1行に「メールアドレス,役職」を書きます。
+          トップページのメールアドレスをこの名簿と照合し、その人のグレードを決めます（自分でグレードを選ぶことはできません）。
+          1行に「メールアドレス,グレード」を書きます。Excel からコピーして貼り付けても使えます。
           （試作版のため、このブラウザの中にだけ保存されます。本番で社員の一覧を使うときは AI担当に相談します）
         </p>
         <label>
-          メールアドレスと役職の一覧（CSV）
+          メールアドレスとグレードの名簿（CSV）
           <textarea value={membersText} onChange={(e) => setMembersText(e.target.value)} rows={6} />
         </label>
         {membersMsg && (

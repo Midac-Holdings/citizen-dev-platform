@@ -18,8 +18,27 @@ async function apply(item: string, amount: string, quantity = '1') {
   await userEvent.click(screen.getByRole('button', { name: '申請する' }));
 }
 
-async function chooseRole(role: string) {
-  await userEvent.selectOptions(screen.getByLabelText('あなたの役職（試作用の仮定）'), role);
+const ROSTER: Record<string, string> = {
+  'G長': 'g@example.com',
+  '副部長・次長': 'jicho@example.com',
+  '総務部長': 'somu@example.com',
+  '部長・室長': 'bucho@example.com',
+  '社長': 'shacho@example.com',
+};
+
+/** 名簿（メールアドレス,グレード）を、管理者ページを通さずに用意する */
+function seedRoster() {
+  localStorage.setItem(
+    'bm-equipment.members',
+    JSON.stringify(Object.fromEntries(Object.entries(ROSTER).map(([grade, email]) => [email, grade]))),
+  );
+}
+
+/** そのグレードの人のメールアドレスを入れる */
+async function chooseRole(grade: string) {
+  const box = screen.getByLabelText(/あなたのメールアドレス/);
+  await userEvent.clear(box);
+  await userEvent.type(box, ROSTER[grade]);
 }
 
 afterEach(() => {
@@ -71,6 +90,7 @@ describe('備品申請', () => {
   });
 
   it('自分の役職の番の申請だけが「自分が承認するもの」に出る', async () => {
+    seedRoster();
     render(<App />);
     await apply('ボールペン', '1000');
     await apply('モニター', '80000');
@@ -85,6 +105,7 @@ describe('備品申請', () => {
   });
 
   it('申請画面で承認すると次の人に回り、最後の決裁で承認済みになる', async () => {
+    seedRoster();
     render(<App />);
     await apply('モニター', '80000');
     await chooseRole('副部長・次長');
@@ -114,6 +135,7 @@ describe('備品申請', () => {
   });
 
   it('差し戻しは理由が必要で、申請者が直して再申請できる', async () => {
+    seedRoster();
     render(<App />);
     await apply('ボールペン', '1000');
     await chooseRole('G長');
@@ -136,6 +158,7 @@ describe('備品申請', () => {
   });
 
   it('却下すると承認の欄から消え、履歴は「却下」になる', async () => {
+    seedRoster();
     render(<App />);
     await apply('ボールペン', '1000');
     await chooseRole('G長');
@@ -147,6 +170,7 @@ describe('備品申請', () => {
   });
 
   it('自分の番でなければ申請画面に承認ボタンが出ない', async () => {
+    seedRoster();
     render(<App />);
     await apply('ボールペン', '1000');
     await chooseRole('社長');
@@ -155,20 +179,40 @@ describe('備品申請', () => {
     expect(screen.getByText(/G長」の決裁待ち/)).toBeInTheDocument();
   });
 
-  it('管理者ページで読み込んだメールアドレスから役職が決まる', async () => {
+  it('管理者ページで読み込んだ名簿とメールアドレスを照合してグレードが決まる', async () => {
     render(<App />);
     await apply('ボールペン', '1000');
     go('#/admin');
-    const box = screen.getByLabelText('メールアドレスと役職の一覧（CSV）');
+    const box = screen.getByLabelText('メールアドレスとグレードの名簿（CSV）');
     await userEvent.clear(box);
-    await userEvent.type(box, 'メールアドレス,役職{enter}g-cho@example.com,G長');
+    await userEvent.type(box, 'メールアドレス,グレード{enter}g-cho@example.com,G長');
     await userEvent.click(screen.getByRole('button', { name: '一覧を読み込む' }));
     expect(screen.getByRole('status')).toHaveTextContent('1人分を読み込みました');
 
     go('#');
-    await userEvent.type(screen.getByLabelText('あなたのメールアドレス（試作用）'), 'G-CHO@example.com');
-    expect(screen.getByText(/あなたの役職は「G長」です/)).toBeInTheDocument();
+    await userEvent.type(screen.getByLabelText(/あなたのメールアドレス/), 'G-CHO@example.com');
+    expect(screen.getByText(/あなたのグレードは「G長」です/)).toBeInTheDocument();
     expect(screen.getByRole('table', { name: '自分が承認するもの' })).toHaveTextContent('ボールペン');
+  });
+
+  it('名簿にないメールアドレスでは承認できず、自分でグレードを選ぶこともできない', async () => {
+    seedRoster();
+    render(<App />);
+    await apply('ボールペン', '1000');
+    await userEvent.type(screen.getByLabelText(/あなたのメールアドレス/), 'someone@example.com');
+    expect(screen.getByText(/名簿にないため、承認の権限はありません/)).toBeInTheDocument();
+    expect(screen.queryByRole('table', { name: '自分が承認するもの' })).not.toBeInTheDocument();
+    expect(screen.queryByLabelText(/あなたの役職/)).not.toBeInTheDocument();
+
+    await userEvent.click(screen.getByRole('link', { name: 'くわしく' }));
+    expect(screen.queryByRole('button', { name: '承認' })).not.toBeInTheDocument();
+  });
+
+  it('以前の版で自分で選んだ役職は使われない', () => {
+    seedRoster();
+    localStorage.setItem('bm-equipment.me', JSON.stringify({ email: '', role: '社長' }));
+    render(<App />);
+    expect(screen.getByText(/名簿に登録されたメールアドレスを入れると/)).toBeInTheDocument();
   });
 
   it('管理者ページで決裁権限の表を差し替えられる', async () => {
