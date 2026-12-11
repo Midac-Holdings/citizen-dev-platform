@@ -51,17 +51,27 @@ describe('アプリごとの例外（ケイパビリティ）', () => {
     expect(scanSource("const r = await fetch('/api/files/ac-ca');", capabilitiesFor('ac-ca', caps))).not.toEqual([]);
   });
 
-  it('静的 Web アプリ用は、全社員向けのページと API をテスト担当だけにする（ロール限定はそのまま）', async () => {
+  it('静的 Web アプリ用は、全社員向けのページと API をテスト担当だけにし、ロール限定のアプリはテスト担当も開ける', async () => {
     const { restrictToTesters } = await import('./manifests.mjs');
-    const list = [...apps, { dept: 'cp', app: 'contract', manifest: { ...manifest, access: ['cp_contract'] } }];
-    const { routes } = restrictToTesters(toSwaConfig(list, { ...caps, 'cp-contract': ['ai-document'] }));
+    const list = [
+      ...apps,
+      { dept: 'cp', app: 'contract', manifest: { ...manifest, access: ['cp_contract'] } },
+      { dept: 'sgp', app: 'jinji', manifest: { ...manifest, access: ['sgp_members'], readFrom: ['www.midac.jp'] } },
+    ];
+    const { routes } = restrictToTesters(toSwaConfig(list, { ...caps, 'cp-contract': ['ai-document'], 'sgp-jinji': ['platform-api', 'file-storage'] }));
     const roles = (r) => routes.find((x) => x.route === r).allowedRoles;
     expect(roles('/*')).toEqual(['preview_tester']);
     expect(roles('/cp/tasukuri/*')).toEqual(['preview_tester']);
     expect(roles('/api/cp-tasukuri/*')).toEqual(['preview_tester']);
     expect(roles('/api/ai/cp-contract/*')).toEqual(['preview_tester']);
-    expect(roles('/cp/contract/*')).toEqual(['cp_contract']);
+    expect(roles('/cp/contract/*')).toEqual(['cp_contract', 'preview_tester']);
+    expect(roles('/sgp/jinji/*')).toEqual(['sgp_members', 'preview_tester']);
+    expect(roles('/api/sgp-jinji/*')).toEqual(['sgp_members', 'preview_tester']);
+    expect(roles('/api/read/sgp-jinji*')).toEqual(['sgp_members', 'preview_tester']);
+    expect(roles('/api/files/sgp-jinji*')).toEqual(['preview_tester']);
+    // 管理画面はテスト担当に開かない
     expect(roles('/admin*')).toEqual(['portal_admin']);
+    expect(roles('/assets/admin-*')).toEqual(['portal_admin']);
     expect(routes.flatMap((r) => r.allowedRoles ?? [])).not.toContain('authenticated');
   });
 

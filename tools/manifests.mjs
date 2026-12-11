@@ -256,16 +256,25 @@ export function toSwaConfig(apps, appCapabilities = {}) {
 export const TESTER_ROLE = 'preview_tester';
 
 /**
- * 静的 Web アプリ用に、全社員向け（authenticated）のページと API を、テスト担当だけにする。
- * 社員が使う入口は App Service（IP 制限＋社内のみ）。静的 Web アプリは PR のプレビュー専用。
- * ロール限定のアプリ（例：cp_contract）は、そのロールのまま（ロールは AI担当の招待でしか付かない）。
+ * 静的 Web アプリ（PR のプレビュー1）用に、アプリのページと API を、テスト担当（preview_tester）が開けるようにする。
+ * - 全社員向け（authenticated）のページ・API：テスト担当だけにする
+ * - 利用者を限るアプリ（例：sgp_members）のページ・API：そのロールの人に加えて、テスト担当も開ける
+ *   （アプリごとに招待し直さなくてよいように。プレビュー1には実データが入らない。
+ *    「限られた人しか開けないこと」は、プレビュー2（検証用）と本番の ROLE_MEMBERS で確認する）
+ * - 管理画面（portal_admin）はそのまま
+ * 社員が使う入口は App Service（IP 制限＋社内のみ）で、こちらは変えない。
  */
+const APP_ROUTE = /^\/(?!admin|assets\/)[a-z0-9-]+\/[a-z0-9-]+\/\*$|^\/api\//;
+
 export function restrictToTesters(config, role = TESTER_ROLE) {
   return {
     ...config,
-    routes: config.routes.map((r) =>
-      r.allowedRoles?.includes('authenticated') ? { ...r, allowedRoles: r.allowedRoles.map((x) => (x === 'authenticated' ? role : x)) } : r,
-    ),
+    routes: config.routes.map((r) => {
+      if (!r.allowedRoles) return r;
+      if (r.allowedRoles.includes('authenticated')) return { ...r, allowedRoles: r.allowedRoles.map((x) => (x === 'authenticated' ? role : x)) };
+      if (APP_ROUTE.test(r.route) && !r.allowedRoles.includes(role)) return { ...r, allowedRoles: [...r.allowedRoles, role] };
+      return r;
+    }),
   };
 }
 
