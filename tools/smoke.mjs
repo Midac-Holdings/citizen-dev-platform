@@ -37,6 +37,11 @@ const server = createServer((req, res) => {
     res.setHeader('Content-Type', 'application/json');
     return res.end(JSON.stringify({ editable: true, archived: [] }));
   }
+  if (/^\/api\/files\/[a-z0-9-]+$/.test(url.pathname) && req.method === 'GET') {
+    // ファイル保存 API のアップ履歴：保存したファイルがない状態として返す
+    res.setHeader('Content-Type', 'application/json');
+    return res.end(JSON.stringify({ month: url.searchParams.get('month') ?? '', files: [] }));
+  }
   if (url.pathname === '/api/settings') {
     res.setHeader('Content-Type', 'application/json');
     return res.end(JSON.stringify({ membersNoticeTo: '', editable: true }));

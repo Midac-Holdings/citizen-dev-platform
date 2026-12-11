@@ -123,6 +123,16 @@ export function toAiAllowlist(apps, appCapabilities) {
   return map;
 }
 
+/** ファイル保存 API を使ってよいアプリと、使えるロール（tools/app-capabilities.json の file-storage と access） */
+export function toFilesAllowlist(apps, appCapabilities) {
+  const map = {};
+  for (const { dept, app, manifest } of apps) {
+    const id = `${dept}-${app}`;
+    if ((appCapabilities[id] ?? []).includes('file-storage')) map[id] = [...manifest.access];
+  }
+  return map;
+}
+
 export function toReadAllowlist(apps) {
   const map = {};
   for (const { dept, app, manifest } of apps) {
@@ -207,6 +217,8 @@ export function toSwaConfig(apps, appCapabilities = {}) {
     // AI 読み取り（AI担当が許可したアプリだけ）：入口ではログインだけを確認し、
     // 「そのアプリを使える人か」は API の中でロールを照合する（招待したロールが API のルートで効かない場合があるため）
     if (caps.ai) appRoutes.push({ route: `/api/ai/${id}/*`, allowedRoles: ['authenticated'] });
+    // ファイル保存（AI担当が許可したアプリだけ）：AI 読み取りと同じく、ロールの照合は API の中で行う
+    if (caps.files) appRoutes.push({ route: `/api/files/${id}*`, allowedRoles: ['authenticated'] });
     // 外部サイトの読み取り（申請不要・宣言制）：そのアプリを使える人だけが呼べる
     if (Array.isArray(manifest.readFrom) && manifest.readFrom.length) {
       appRoutes.push({ route: `/api/read/${id}*`, allowedRoles: [...manifest.access] });

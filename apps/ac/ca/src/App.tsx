@@ -1,8 +1,10 @@
-import { useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { decodeBytes, parseCsv, toCsv } from './csv';
 import { loadPayments, loadReceivables } from './data';
 import type { Payment, Receivable } from './data';
 import { invoiceRows, reconcile, resultRows } from './match';
+import { currentMonth, downloadUrl, formatTime, KIND_LABELS, listFiles, saveFile } from './files';
+import type { FileKind, StoredFile } from './files';
 
 const STORAGE_KEY = 'ac-ca:v1';
 type Saved = { receivables: Receivable[]; payments: Payment[]; receivableFile: string; paymentFile: string; fee: number; started: boolean };
@@ -39,12 +41,38 @@ export default function App() {
   const [tab, setTab] = useState<Tab>('matched');
   // ファイル欄を作り直すための番号（全データ削除のあと、同じファイルを選び直しても読み込めるようにする）
   const [inputKey, setInputKey] = useState(0);
+  // アップしたファイルの保存（社内の保存先）とアップ履歴
+  const [saveStatus, setSaveStatus] = useState<Partial<Record<FileKind, { ok: boolean; text: string }>>>({});
+  const [month, setMonth] = useState(currentMonth);
+  const [history, setHistory] = useState<{ files: StoredFile[]; message: string; loading: boolean }>({ files: [], message: '', loading: true });
+
+  const loadHistory = useCallback(async (m: string) => {
+    setHistory((h) => ({ ...h, loading: true }));
+    const r = await listFiles(m);
+    setHistory(r.ok ? { files: r.files, message: '', loading: false } : { files: [], message: r.message, loading: false });
+  }, []);
+  useEffect(() => {
+    void loadHistory(month);
+  }, [month, loadHistory]);
+
+  const store = async (kind: FileKind, file: File) => {
+    setSaveStatus((s) => ({ ...s, [kind]: { ok: true, text: '保存しています…' } }));
+    const r = await saveFile(kind, file);
+    if (r.ok) {
+      setSaveStatus((s) => ({ ...s, [kind]: { ok: true, text: `保存しました（${formatTime(r.file.uploadedAt)}）` } }));
+      if (month === currentMonth()) void loadHistory(month);
+      else setMonth(currentMonth());
+    } else {
+      setSaveStatus((s) => ({ ...s, [kind]: { ok: r.notConfigured, text: r.notConfigured ? r.message : `${r.message}。消込はこのまま続けられます` } }));
+    }
+  };
 
   const clearAll = () => {
     if (!window.confirm('アップした債権・入金のデータと消込結果を削除します（設定は残ります）。よろしいですか？')) return;
     // 設定（振込手数料の上限）は残し、データと結果だけを消す
     update({ ...EMPTY, fee: saved.fee });
     setMessages({ receivables: [], payments: [] });
+    setSaveStatus({});
     setTab('matched');
     setInputKey((k) => k + 1);
   };
@@ -65,13 +93,19 @@ export default function App() {
     if (!file) return;
     const { items, errors } = loadReceivables(await readFile(file));
     setMessages((m) => ({ ...m, receivables: errors }));
-    if (items.length) update({ receivables: items, receivableFile: file.name, started: false });
+    if (items.length) {
+      update({ receivables: items, receivableFile: file.name, started: false });
+      void store('receivables', file);
+    }
   };
   const onPayments = async (file: File | undefined) => {
     if (!file) return;
     const { items, errors } = loadPayments(await readFile(file));
     setMessages((m) => ({ ...m, payments: errors }));
-    if (items.length) update({ payments: items, paymentFile: file.name, started: false });
+    if (items.length) {
+      update({ payments: items, paymentFile: file.name, started: false });
+      void store('payments', file);
+    }
   };
 
   const ready = saved.receivables.length > 0 && saved.payments.length > 0;
@@ -92,7 +126,7 @@ export default function App() {
 
   return (
     <div className="page">
-      <p className="notice">データはこのブラウザ内（localStorage）にだけ保存されます。サーバーや社外には送信しません。</p>
+      <p className="notice">アップした CSV は社内の保存先（Azure）に記録され、下の「アップ履歴」から取り出せます。消込結果はこのブラウザ内（localStorage）にだけ保存されます。社外には送信しません。</p>
       <header className="header">
         <a className="back" href="/">← ポータルに戻る</a>
         <h1>💴 入金消込アプリ</h1>
@@ -106,6 +140,7 @@ export default function App() {
             <input key={`r${inputKey}`} type="file" accept=".csv,text/csv" onChange={(e) => onReceivables(e.target.files?.[0])} />
           </label>
           {saved.receivableFile && <p className="done">{saved.receivableFile}：{saved.receivables.length}件</p>}
+          {saveStatus.receivables && <p className={saveStatus.receivables.ok ? 'muted small' : 'error'}>{saveStatus.receivables.text}</p>}
           {messages.receivables.map((m) => <p className="error" key={m}>{m}</p>)}
         </section>
 
@@ -117,6 +152,7 @@ export default function App() {
             <input key={`p${inputKey}`} type="file" accept=".csv,text/csv" onChange={(e) => onPayments(e.target.files?.[0])} />
           </label>
           {saved.paymentFile && <p className="done">{saved.paymentFile}：{saved.payments.length}件</p>}
+          {saveStatus.payments && <p className={saveStatus.payments.ok ? 'muted small' : 'error'}>{saveStatus.payments.text}</p>}
           {messages.payments.map((m) => <p className="error" key={m}>{m}</p>)}
         </section>
 
@@ -221,6 +257,40 @@ export default function App() {
             </>
           </section>
         )}
+
+        <section className="card wide">
+          <h2>アップ履歴</h2>
+          <p className="muted">この画面でアップした債権・入金の CSV です（誰が・いつアップしたかが残ります）。このアプリを使えるほかの方がアップしたものも表示されます。</p>
+          <label>
+            表示する月
+            <input type="month" value={month} onChange={(e) => e.target.value && setMonth(e.target.value)} />
+          </label>
+          {history.loading ? (
+            <p className="muted">読み込んでいます…</p>
+          ) : history.message ? (
+            <p className="muted">{history.message}</p>
+          ) : history.files.length === 0 ? (
+            <p className="muted">この月にアップされたファイルはありません。</p>
+          ) : (
+            <div className="scroll">
+              <table aria-label="アップ履歴">
+                <thead><tr><th>アップ日時</th><th>種類</th><th>ファイル名</th><th>アップした人</th><th>大きさ</th><th></th></tr></thead>
+                <tbody>
+                  {history.files.map((f) => (
+                    <tr key={f.id}>
+                      <td>{formatTime(f.uploadedAt)}</td>
+                      <td>{KIND_LABELS[f.kind] ?? f.kind}</td>
+                      <td>{f.name}</td>
+                      <td>{f.uploadedBy}</td>
+                      <td className="num">{Math.max(1, Math.round(f.size / 1024)).toLocaleString('ja-JP')} KB</td>
+                      <td><a href={downloadUrl(f.id)} download={f.name}>⬇ ダウンロード</a></td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </section>
       </main>
     </div>
   );

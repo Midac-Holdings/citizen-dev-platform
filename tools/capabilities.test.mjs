@@ -38,6 +38,19 @@ describe('アプリごとの例外（ケイパビリティ）', () => {
     expect(scanSource("const r = await fetch(`/api/ai/cp-contract/extract`);", capabilitiesFor('cp-contract', aiCaps))).toEqual([]);
   });
 
+  it('ファイル保存を許可されたアプリだけ、/api/files/<id> のルートと許可リストができる', async () => {
+    const { toFilesAllowlist } = await import('./manifests.mjs');
+    const list = [...apps, { dept: 'ac', app: 'ca', manifest: { ...manifest, access: ['ac_members'] } }];
+    const fileCaps = { ...caps, 'ac-ca': ['file-storage'] };
+    const { routes } = toSwaConfig(list, fileCaps);
+    expect(routes.find((r) => r.route === '/api/files/ac-ca*').allowedRoles).toEqual(['authenticated']);
+    expect(routes.find((r) => r.route === '/api/files/cp-tasukuri*')).toBeUndefined();
+    expect(routes.findIndex((r) => r.route === '/api/files/ac-ca*')).toBeLessThan(routes.findIndex((r) => r.route === '/*'));
+    expect(toFilesAllowlist(list, fileCaps)).toEqual({ 'ac-ca': ['ac_members'] });
+    expect(scanSource("const r = await fetch('/api/files/ac-ca', { method: 'POST' });", capabilitiesFor('ac-ca', fileCaps))).toEqual([]);
+    expect(scanSource("const r = await fetch('/api/files/ac-ca');", capabilitiesFor('ac-ca', caps))).not.toEqual([]);
+  });
+
   it('静的 Web アプリ用は、全社員向けのページと API をテスト担当だけにする（ロール限定はそのまま）', async () => {
     const { restrictToTesters } = await import('./manifests.mjs');
     const list = [...apps, { dept: 'cp', app: 'contract', manifest: { ...manifest, access: ['cp_contract'] } }];

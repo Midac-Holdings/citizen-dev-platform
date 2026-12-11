@@ -87,6 +87,26 @@ Entra のグループをロールに割り当てるには Entra ID P1 が必要�
 - タスクリ：Entra の Taskuri-Trial に、リダイレクト URI（SPA）`https://<名前>.azurewebsites.net/cp/tasukuri/` を追加
 - 会社のアップロード制限：`<名前>.azurewebsites.net` の許可を情報システム部門に依頼
 
+## 8. ファイルの保存先（Blob Storage）
+アプリでアップしたファイルを残す（`/api/files/<アプリID>`。`tools/app-capabilities.json` で `file-storage` を許可したアプリだけ）。
+- 保存先：ストレージ アカウント `midaccitizenprod`（Japan East・ZRS・Hot）。**アプリごとにコンテナ**（名前＝アプリ ID。例：`ac-ca`）
+  - コンテナの中は `<種類>/<年>/<月>/<日>/<時分秒>_<乱数>_<元のファイル名>`（日本時間。フォルダは自動）
+  - 誰が・いつアップしたか、元の名前、SHA-256 を Blob のメタデータ（`uploadedby` `uploadedat` `originalname` `sha256` `kind` `app`）に残す
+  - 同じ名前での上書きはしない。消すのは AI担当が Portal で行う（論理的な削除 30 日・バージョン管理で戻せる）
+- コンテナは **App Service の起動時に自動で作る**（`api/src/generated/file-apps.json` にあるアプリ。あれば何もしない）
+- 接続は**マネージド ID**（鍵なし。外部ライブラリも使わず、Blob の REST API を直接呼ぶ）
+- 設定（済み・2026-12-11）：
+  - ストレージ：キーへのアクセス 無効／匿名アクセス 無効／TLS 1.2／論理的な削除 30 日（BLOB・コンテナー）／バージョン管理 オン
+  - IAM：App Service のマネージド ID と AI担当に「ストレージ BLOB データ共同作成者」（アカウント単位）
+  - App Service の環境変数：`DATA_BLOB_URL` = `https://midaccitizenprod.blob.core.windows.net`
+  - ネットワーク：App Service は VNet `gijiro1` のサブネット `snet-citizen-app`（10.1.200.0/27・NAT `gijironat-new`・
+    サービス エンドポイント Microsoft.Storage）。議事郎の `default` サブネットとは分ける（議事郎のストレージ通信に影響させないため）。
+    ストレージ側は「選択した仮想ネットワークと IP アドレス」で、`snet-citizen-app` と会社の出口 IP だけを許可
+  - `gijiro-plan` で使えるサブネットは 2 つまで（`default` と `snet-citizen-app` で上限）。stg も `snet-citizen-app` を使う
+- 保存先がつながらないとき：App Service のログ（「ログ ストリーム」）に `files:` で始まる行が出る
+  （例：`AuthorizationPermissionMismatch` は IAM、`AuthorizationFailure` はストレージのネットワーク設定を確認）
+- 静的 Web アプリ（プレビュー1）では保存しない（マネージド ID が使えず、鍵を置くことになるため）。画面に「保存しません」と出る
+
 ## F1 の制約
 1日あたりの CPU 時間・転送量に上限があり、超えるとその日は止まる。しばらく使わないとスリープし、次の表示が遅い。稼働保証（SLA）なし。
 
