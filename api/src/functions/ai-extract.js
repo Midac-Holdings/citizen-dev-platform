@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { app } from '@azure/functions';
 import { handleAiExtract } from '../lib/aiExtract.js';
+import { withTesterRole } from '../lib/previewRoles.js';
 
 // POST /api/ai/{アプリID}/extract
 // PDF・画像から、アプリが指定した項目を社内の Azure OpenAI で読み取る（AI担当が許可したアプリだけ）。
@@ -8,7 +9,8 @@ import { handleAiExtract } from '../lib/aiExtract.js';
 // tools/app-capabilities.json と app.manifest.json の access から作る。ロールの照合はこの API の中で行う。
 let allowlist = {};
 try {
-  allowlist = JSON.parse(readFileSync(new URL('../generated/ai-apps.json', import.meta.url), 'utf8'));
+  // 静的 Web アプリはプレビュー1専用：テスト担当（preview_tester）も、利用者を限るアプリを試せる
+  allowlist = withTesterRole(JSON.parse(readFileSync(new URL('../generated/ai-apps.json', import.meta.url), 'utf8')));
 } catch {
   allowlist = {};
 }

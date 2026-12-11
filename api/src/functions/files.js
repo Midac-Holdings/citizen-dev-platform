@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { app } from '@azure/functions';
 import { handleFiles } from '../lib/files.js';
+import { withTesterRole } from '../lib/previewRoles.js';
 
 // /api/files/{アプリID}（アップ・一覧）と /api/files/{アプリID}/download（ダウンロード）
 // 静的 Web アプリ（PR のプレビュー）では、本物の保存先（Blob Storage）につながない。
@@ -8,7 +9,8 @@ import { handleFiles } from '../lib/files.js';
 // アプリ側は「この画面では保存しません」と表示する。本物の保存は App Service（本番・検証）だけで行う。
 let allowlist = {};
 try {
-  allowlist = JSON.parse(readFileSync(new URL('../generated/file-apps.json', import.meta.url), 'utf8'));
+  // 静的 Web アプリはプレビュー1専用：テスト担当（preview_tester）も、利用者を限るアプリを試せる
+  allowlist = withTesterRole(JSON.parse(readFileSync(new URL('../generated/file-apps.json', import.meta.url), 'utf8')));
 } catch {
   allowlist = {};
 }
