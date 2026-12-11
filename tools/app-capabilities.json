@@ -9,5 +9,8 @@
   ],
   "cp-wnw": [
     "platform-api"
+  ],
+  "ac-ca": [
+    "file-storage"
   ]
 }

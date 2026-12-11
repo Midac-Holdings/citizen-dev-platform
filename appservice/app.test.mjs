@@ -15,7 +15,7 @@ const apps = [
   { dept: 'cp', app: 'hpwatcher', manifest: { ...manifest(['authenticated']), readFrom: ['www.midac.jp'] } },
   { dept: 'cp', app: 'contract', manifest: manifest(['cp_contract']) },
 ];
-const config = toSwaConfig(apps, { 'cp-contract': ['ai-document'] });
+const config = toSwaConfig(apps, { 'cp-contract': ['ai-document', 'file-storage'] });
 
 /** Easy Auth が付けるヘッダー（テスト用） */
 const easyAuth = (roles = [], extra = {}) => ({
@@ -106,6 +106,11 @@ describe('Web サーバー', () => {
           calls.push({ appId, principalHeader, body });
           return { status: 200, jsonBody: { values: {}, note: '' } };
         },
+        files: async ({ action, appId, principalHeader, body, query }) => {
+          calls.push({ action, appId, principalHeader, body, query });
+          if (action === 'download') return { status: 200, body: Buffer.from('a,b'), headers: { 'Content-Type': 'text/csv', 'Content-Disposition': 'attachment; filename="x.csv"' } };
+          return { status: 200, jsonBody: { action } };
+        },
         prInfo: async ({ prNumber, principalHeader }) => ({ status: 200, jsonBody: { prNumber, hasPrincipal: !!principalHeader } }),
         prSubmit: async ({ prNumber, body }) => ({ status: 200, jsonBody: { prNumber, body } }),
         devStatus: async ({ principalHeader }) => ({ status: 200, jsonBody: { hasPrincipal: !!principalHeader } }),
@@ -164,6 +169,27 @@ describe('Web サーバー', () => {
     expect(calls[0].appId).toBe('cp-contract');
     const bad = await fetch(`${base}/api/ai/cp-contract/extract`, { method: 'POST', headers: easyAuth(['cp_contract']), body: 'not json' });
     expect(bad.status).toBe(400);
+  });
+
+  it('ファイル保存：アップ・一覧・ダウンロードを API に渡す（ダウンロードはファイルそのものを返す）', async () => {
+    calls.length = 0;
+    const up = await fetch(`${base}/api/files/cp-contract`, {
+      method: 'POST',
+      headers: { ...easyAuth(['cp_contract']), 'Content-Type': 'application/json' },
+      body: JSON.stringify({ kind: 'receivables', file: { name: 'a.csv', data: 'eA==' } }),
+    });
+    expect(await up.json()).toEqual({ action: 'upload' });
+    expect(calls[0]).toMatchObject({ action: 'upload', appId: 'cp-contract', body: { kind: 'receivables' } });
+    expect(await (await get('/api/files/cp-contract?month=2026-12', easyAuth())).json()).toEqual({ action: 'list' });
+    expect(calls[1].query).toEqual({ month: '2026-12' });
+    const dl = await get('/api/files/cp-contract/download?id=receivables%2F2026%2F12%2F11%2Fa.csv', easyAuth());
+    expect(dl.status).toBe(200);
+    expect(dl.headers.get('content-disposition')).toBe('attachment; filename="x.csv"');
+    expect(await dl.text()).toBe('a,b');
+    expect(calls[2]).toMatchObject({ action: 'download', query: { id: 'receivables/2026/12/11/a.csv' } });
+    // 許可のないアプリかどうかは API の中で確かめる（files.test.js）。ログインしていなければ入口で 401
+    expect((await get('/api/files/cp-contract')).status).toBe(401);
+    expect((await fetch(`${base}/api/files/cp-contract`, { method: 'DELETE', headers: easyAuth() })).status).toBe(404);
   });
 
   it('設定：だれでも読めるが、変えられるのは portal_admin だけ。メールアドレスの形を確かめる', async () => {

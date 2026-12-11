@@ -3,6 +3,8 @@
 //   AZURE_OPENAI_ENDPOINT / AZURE_OPENAI_API_KEY / AZURE_OPENAI_DEPLOYMENT（タスクリ・AI 読み取り）
 //   GITHUB_APP_ID / GITHUB_APP_PRIVATE_KEY（ポータルの申請フォーム。PR を Ready for review にする GitHub App）
 //   ROLE_MEMBERS（任意。メールアドレスでロールを付ける。例：hr_members=yamada@midac.jp,sato@midac.jp; ga_members=suzuki@midac.jp）
+//   DATA_BLOB_URL（任意。アプリがアップしたファイルの保存先。例：https://midaccitizenprod.blob.core.windows.net
+//                  鍵は使わず、App Service のマネージド ID で接続する。なければファイルは保存しない）
 //   WEBSITE_AUTH_ENABLED（App Service が認証を有効にすると自動で付く。True のときだけログイン情報を信用する）
 import { readFileSync } from 'node:fs';
 import { createServer } from 'node:http';
@@ -11,6 +13,8 @@ import { dirname, join } from 'node:path';
 import { handleExtract } from '../api/src/lib/taskuri.js';
 import { handleRead } from '../api/src/lib/readProxy.js';
 import { handleAiExtract } from '../api/src/lib/aiExtract.js';
+import { handleFiles } from '../api/src/lib/files.js';
+import { storeFromEnv } from '../api/src/lib/blobStore.js';
 import { handleDevStatus, handlePrInfo, handlePrSubmit } from '../api/src/lib/prSubmit.js';
 import { createHandler } from './app.mjs';
 import { parseRoleMembers } from './principal.mjs';
@@ -35,7 +39,26 @@ if (!config) {
 }
 const readAllowlist = readJson('api/src/generated/read-from.json', {});
 const aiAllowlist = readJson('api/src/generated/ai-apps.json', {});
+const filesAllowlist = readJson('api/src/generated/file-apps.json', {});
 const log = (m) => console.log(m);
+
+// ファイルの保存先（Blob Storage）。許可されたアプリのコンテナを、起動時に作っておく（あれば何もしない）
+let fileStore = null;
+try {
+  fileStore = storeFromEnv(process.env);
+} catch (e) {
+  console.error(`files: ${e.message}`);
+}
+if (fileStore) {
+  for (const appId of Object.keys(filesAllowlist)) {
+    fileStore
+      .ensureContainer(appId)
+      .then((created) => created && log(`files: コンテナ ${appId} を作りました`))
+      .catch((e) => console.error(`files: コンテナ ${appId} を準備できません（${e.message}）`));
+  }
+} else if (Object.keys(filesAllowlist).length) {
+  console.warn('files: DATA_BLOB_URL が未設定のため、ファイルは保存しません');
+}
 
 const trustPrincipal = String(process.env.WEBSITE_AUTH_ENABLED).toLowerCase() === 'true';
 if (!trustPrincipal) console.warn('App Service の認証が無効です。全員を未ログインとして扱います（ログインが必要なページは開けません）');
@@ -72,6 +95,8 @@ const handler = createHandler({
     tasukuriExtract: ({ principalHeader, body }) => handleExtract({ principalHeader, body, env: process.env, log }),
     read: ({ appId, url, principalHeader }) => handleRead({ appId, url, principalHeader, allowlist: readAllowlist, log }),
     aiExtract: ({ appId, principalHeader, body }) => handleAiExtract({ appId, principalHeader, body, allowlist: aiAllowlist, env: process.env, log }),
+    files: ({ action, appId, principalHeader, body, query }) =>
+      handleFiles({ action, appId, principalHeader, body, query, allowlist: filesAllowlist, store: fileStore, log }),
     prInfo: ({ prNumber, principalHeader }) => handlePrInfo({ prNumber, principalHeader, env: process.env, log }),
     prSubmit: ({ prNumber, principalHeader, body }) => handlePrSubmit({ prNumber, principalHeader, body, env: process.env, log }),
     devStatus: ({ principalHeader }) => handleDevStatus({ principalHeader, env: process.env, log }),
