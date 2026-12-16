@@ -28,6 +28,14 @@ export const CAPABILITIES = {
     connectSrc: [],
     frameSrc: [],
   },
+  // 基盤のファイル保存 API（/api/files/<部署コード>-<アプリ名>）で、アップしたファイルを Blob Storage に残す。
+  // アプリごとにコンテナができる（コンテナ名＝アプリの id）。保存先と権限は AI担当が管理する
+  'file-storage': {
+    allowRules: ['network'],
+    allowHosts: [],
+    connectSrc: [],
+    frameSrc: [],
+  },
 };
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
@@ -57,6 +65,7 @@ export function capabilitiesFor(appId, appCapabilities) {
     frameSrc: uniq(caps.flatMap((c) => c.frameSrc)),
     api: (appCapabilities[appId] ?? []).includes('platform-api'),
     ai: (appCapabilities[appId] ?? []).includes('ai-document'),
+    files: (appCapabilities[appId] ?? []).includes('file-storage'),
   };
 }
 
