@@ -87,7 +87,7 @@ export function appsInConfig(config) {
 export function appIdOfPath(path, appIds) {
   const page = /^\/([a-z0-9-]+)\/([a-z0-9-]+)(?:\/|$)/.exec(path);
   if (page && appIds.has(`${page[1]}-${page[2]}`)) return `${page[1]}-${page[2]}`;
-  const api = /^\/api\/(?:read\/|ai\/|files\/)?([a-z0-9-]+)(?:[/?]|$)/.exec(path);
+  const api = /^\/api\/(?:read\/|ai\/|files\/|html-view\/)?([a-z0-9-]+)(?:[/?]|$)/.exec(path);
   if (api && appIds.has(api[1])) return api[1];
   return null;
 }
@@ -99,7 +99,7 @@ const ARCHIVED_PAGE = `<!doctype html>
 
 /**
  * リクエストを処理する関数を作る。
- * api: { tasukuriExtract, read, aiExtract, files, prInfo, prSubmit }（api/src/lib の処理。テストでは差し替える）
+ * api: { tasukuriExtract, read, aiExtract, files, htmlView, prInfo, prSubmit }（api/src/lib の処理。テストでは差し替える）
  * usage: アプリの利用回数（usage.mjs の createUsageStore）。なければ数えない
  */
 export function createHandler({ distDir, config, api, trustPrincipal, roleMembers = null, usage = null, settings = null, log = () => {} }) {
@@ -188,6 +188,18 @@ export function createHandler({ distDir, config, api, trustPrincipal, roleMember
       if (m[2] && req.method === 'GET') return reply(await api.files({ action: 'download', appId: m[1], principalHeader, query }));
       if (!m[2] && req.method === 'GET') return reply(await api.files({ action: 'list', appId: m[1], principalHeader, query }));
       if (!m[2] && req.method === 'POST') return reply(await api.files({ action: 'upload', appId: m[1], principalHeader, body: await jsonBody() }));
+    }
+    // HTML 表示（AI担当が許可したアプリだけ）：送られた HTML を、sandbox の CSP で隔離して返す
+    if (req.method === 'POST' && (m = url.pathname.match(/^\/api\/html-view\/([a-z0-9-]+)$/)) && api.htmlView) {
+      return reply(
+        await api.htmlView({
+          appId: m[1],
+          principalHeader,
+          rawBody: await readBody(req),
+          fetchSite: req.headers['sec-fetch-site'],
+          fetchDest: req.headers['sec-fetch-dest'],
+        }),
+      );
     }
     if (req.method === 'GET' && url.pathname === '/api/dev-status' && api.devStatus) {
       return reply(await api.devStatus({ principalHeader }));

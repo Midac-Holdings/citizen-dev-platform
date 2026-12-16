@@ -51,6 +51,21 @@ describe('アプリごとの例外（ケイパビリティ）', () => {
     expect(scanSource("const r = await fetch('/api/files/ac-ca');", capabilitiesFor('ac-ca', caps))).not.toEqual([]);
   });
 
+  it('HTML 表示を許可されたアプリだけ、/api/html-view/<id> のルート（隔離の CSP 付き）と、枠を表示できる CSP ができる', async () => {
+    const { toHtmlViewAllowlist } = await import('./manifests.mjs');
+    const list = [...apps, { dept: 'cp', app: 'hp', manifest: { ...manifest, access: ['authenticated'] } }];
+    const viewCaps = { ...caps, 'cp-hp': ['html-preview'] };
+    const { routes } = toSwaConfig(list, viewCaps);
+    const r = routes.find((x) => x.route === '/api/html-view/cp-hp');
+    expect(r.allowedRoles).toEqual(['authenticated']);
+    expect(r.headers['Content-Security-Policy']).toMatch(/^sandbox allow-scripts;/);
+    expect(r.headers['X-Frame-Options']).toBe('SAMEORIGIN');
+    expect(routes.find((x) => x.route === '/cp/hp/*').headers['Content-Security-Policy']).toContain("frame-src 'self'");
+    expect(routes.find((x) => x.route === '/api/html-view/cp-tasukuri')).toBeUndefined();
+    expect(routes.findIndex((x) => x.route === '/api/html-view/cp-hp')).toBeLessThan(routes.findIndex((x) => x.route === '/*'));
+    expect(toHtmlViewAllowlist(list, viewCaps)).toEqual({ 'cp-hp': ['authenticated'] });
+  });
+
   it('静的 Web アプリ用は、全社員向けのページと API をテスト担当だけにし、ロール限定のアプリはテスト担当も開ける', async () => {
     const { restrictToTesters } = await import('./manifests.mjs');
     const list = [

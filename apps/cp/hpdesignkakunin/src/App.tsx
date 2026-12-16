@@ -1,5 +1,9 @@
-import { useEffect, useState, type FormEvent } from 'react';
+import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { formatTime, openStore, type Comment, type Design, type Store } from './store';
+
+/** 案を表示する基盤の API（送った HTML を、隔離した場所として返す） */
+export const VIEW_API = '/api/html-view/cp-hpdesignkakunin';
+const FRAME_NAME = 'design-frame';
 
 /** アップできる大きさ（保存先の上限 8MB より少し小さく） */
 const MAX_BYTES = 6 * 1024 * 1024;
@@ -144,6 +148,12 @@ function Viewer({ store, design, onBack }: { store: Store; design: Design; onBac
   const [place, setPlace] = useState('');
   const [sending, setSending] = useState(false);
   const [sendError, setSendError] = useState('');
+  const formRef = useRef<HTMLFormElement>(null);
+
+  // 案を読み込んだら、表示用の API に送って、枠の中に表示する
+  useEffect(() => {
+    if (html !== null) formRef.current?.submit();
+  }, [html]);
 
   useEffect(() => {
     let alive = true;
@@ -200,14 +210,23 @@ function Viewer({ store, design, onBack }: { store: Store; design: Design; onBac
       {error && <p className="error">{error}</p>}
       <div className="viewer-body">
         <div className="frame-wrap">
-          {html === null ? (
-            <p className="muted">読み込み中…</p>
-          ) : (
-            // 安全のため、案は「サンドボックス」の枠の中に表示する（スクリプトは動かず、アプリやほかの画面には触れない）
-            <iframe className={`frame ${width}`} title={`デザイン案：${design.name}`} sandbox="" srcDoc={html} />
+          {html === null && <p className="muted">読み込み中…</p>}
+          {/* 案は「隔離した場所」として表示する。案の中の動き（スクリプト・WebGL など）は動くが、
+              このアプリやサイトのログイン情報・データには触れられず、外への送信もできない */}
+          <iframe
+            className={`frame ${width}`}
+            name={FRAME_NAME}
+            title={`デザイン案：${design.name}`}
+            sandbox="allow-scripts"
+            hidden={html === null}
+          />
+          {html !== null && (
+            <form ref={formRef} method="post" action={VIEW_API} target={FRAME_NAME} hidden>
+              <input type="hidden" name="html" value={html} />
+            </form>
           )}
           <p className="muted small">
-            ※ 安全のため、案の中のスクリプト（動き）と、外部から読み込む画像・フォント・CSS は表示されません。HTML の中に入っている文字・色・レイアウトは表示されます。
+            ※ 案は、このアプリとは切り離した安全な枠の中で表示します（動きも表示されます）。案の中からインターネットへのデータの送信はできません。
           </p>
         </div>
         <aside className="card comments">

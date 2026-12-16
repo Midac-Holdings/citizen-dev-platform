@@ -1,6 +1,6 @@
 import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import App from './App';
 
 const NOW = Date.UTC(2026, 11, 16, 0, 30); // 日本時間 12/16 09:30
@@ -44,8 +44,18 @@ function fakeApi(user = 'hanako@midac.example') {
   return { fn, files };
 }
 
+// jsdom はフォームの送信（画面の移動）ができないので、送信したことだけを記録する
+const submitted: { action: string; target: string; html: string }[] = [];
+beforeEach(() => {
+  submitted.length = 0;
+  vi.spyOn(HTMLFormElement.prototype, 'submit').mockImplementation(function (this: HTMLFormElement) {
+    submitted.push({ action: this.getAttribute('action') ?? '', target: this.target, html: (this.elements.namedItem('html') as HTMLInputElement).value });
+  });
+});
+
 afterEach(() => {
   vi.unstubAllGlobals();
+  vi.restoreAllMocks();
 });
 
 describe('App', () => {
@@ -68,10 +78,10 @@ describe('App', () => {
     await user.type(screen.getByLabelText('案の名前'), 'A案');
     await user.click(screen.getByRole('button', { name: 'アップする' }));
 
-    // アップすると、その案の表示画面になる。案はサンドボックスの枠の中に表示される
+    // アップすると、その案の表示画面になる。案は、表示用の API に送って、隔離した枠の中に表示する
     const frame = await screen.findByTitle('デザイン案：A案');
-    expect(frame).toHaveAttribute('sandbox', '');
-    expect(frame.getAttribute('srcdoc')).toBe('<h1>A案のトップ</h1>');
+    expect(frame).toHaveAttribute('sandbox', 'allow-scripts');
+    await waitFor(() => expect(submitted).toEqual([{ action: '/api/html-view/cp-hpdesignkakunin', target: frame.getAttribute('name'), html: '<h1>A案のトップ</h1>' }]));
 
     await user.type(screen.getByLabelText('場所（任意）'), 'トップの見出し');
     await user.type(screen.getByLabelText('コメント'), 'もう少し大きく');
@@ -97,8 +107,8 @@ describe('App', () => {
 
     await user.upload(screen.getByLabelText('HTML ファイル'), htmlFile('B案.html', '<p>こんにちは</p>'));
     await user.click(screen.getByRole('button', { name: 'アップする' }));
-    const frame = await screen.findByTitle('デザイン案：B案');
-    await waitFor(() => expect(frame.getAttribute('srcdoc')).toBe('<p>こんにちは</p>'));
+    await screen.findByTitle('デザイン案：B案');
+    await waitFor(() => expect(submitted.map((x) => x.html)).toEqual(['<p>こんにちは</p>']));
     expect(api.files[0]).toMatchObject({ kind: 'designs', name: 'B案.html' });
 
     await user.type(screen.getByLabelText('コメント'), '色が良い');
