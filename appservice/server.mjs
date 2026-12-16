@@ -14,6 +14,7 @@ import { handleExtract } from '../api/src/lib/taskuri.js';
 import { handleRead } from '../api/src/lib/readProxy.js';
 import { handleAiExtract } from '../api/src/lib/aiExtract.js';
 import { handleFiles } from '../api/src/lib/files.js';
+import { handleHtmlView } from '../api/src/lib/htmlView.js';
 import { storeFromEnv } from '../api/src/lib/blobStore.js';
 import { handleDevStatus, handlePrInfo, handlePrSubmit } from '../api/src/lib/prSubmit.js';
 import { createHandler } from './app.mjs';
@@ -40,6 +41,7 @@ if (!config) {
 const readAllowlist = readJson('api/src/generated/read-from.json', {});
 const aiAllowlist = readJson('api/src/generated/ai-apps.json', {});
 const filesAllowlist = readJson('api/src/generated/file-apps.json', {});
+const htmlViewAllowlist = readJson('api/src/generated/html-view-apps.json', {});
 const log = (m) => console.log(m);
 
 // ファイルの保存先（Blob Storage）。許可されたアプリのコンテナを、起動時に作っておく（あれば何もしない）
@@ -97,6 +99,8 @@ const handler = createHandler({
     aiExtract: ({ appId, principalHeader, body }) => handleAiExtract({ appId, principalHeader, body, allowlist: aiAllowlist, env: process.env, log }),
     files: ({ action, appId, principalHeader, body, query }) =>
       handleFiles({ action, appId, principalHeader, body, query, allowlist: filesAllowlist, store: fileStore, log }),
+    htmlView: ({ appId, principalHeader, rawBody, fetchSite, fetchDest }) =>
+      handleHtmlView({ appId, principalHeader, rawBody, fetchSite, fetchDest, allowlist: htmlViewAllowlist, log }),
     prInfo: ({ prNumber, principalHeader }) => handlePrInfo({ prNumber, principalHeader, env: process.env, log }),
     prSubmit: ({ prNumber, principalHeader, body }) => handlePrSubmit({ prNumber, principalHeader, body, env: process.env, log }),
     devStatus: ({ principalHeader }) => handleDevStatus({ principalHeader, env: process.env, log }),

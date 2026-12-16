@@ -28,7 +28,8 @@ describe('入力の確認', () => {
   it('保存できる形式・大きさ・種類の書き方', () => {
     expect(normalizeUpload({ kind: 'receivables', file: { name: 'a.csv', data: b64('x') } })).toMatchObject({ kind: 'receivables', contentType: 'text/csv' });
     expect(normalizeUpload({ file: { name: 'a.csv', data: b64('x') } }).kind).toBe('uploads');
-    expect(normalizeUpload({ file: { name: 'a.html', data: b64('x') } }).error).toMatch(/形式/);
+    expect(normalizeUpload({ file: { name: 'a.html', data: b64('x') } })).toMatchObject({ contentType: 'text/html' });
+    expect(normalizeUpload({ file: { name: 'a.htm', data: b64('x') } })).toMatchObject({ contentType: 'text/html' });
     expect(normalizeUpload({ file: { name: 'a.exe', data: b64('x') } }).error).toMatch(/形式/);
     expect(normalizeUpload({ kind: 'Bad Kind', file: { name: 'a.csv', data: b64('x') } }).error).toMatch(/kind/);
     expect(normalizeUpload({ file: { name: 'a.csv', data: '' } }).error).toBeTruthy();
@@ -90,6 +91,15 @@ describe('ファイル保存 API', () => {
     expect(r.headers['X-Content-Type-Options']).toBe('nosniff');
     expect((await call({ action: 'download', query: { id: '../x' } })).status).toBe(400);
     expect((await call({ action: 'download', query: { id: 'payments/2026/12/11/none.csv' } })).status).toBe(404);
+  });
+
+  it('HTML も保存できるが、ダウンロードは必ず「保存」になり、サイトの中で開かれない', async () => {
+    const up = await call({ action: 'upload', body: { kind: 'designs', file: { name: 'top.html', data: b64('<h1>案A</h1>') } } });
+    expect(up.status).toBe(200);
+    const r = await call({ action: 'download', query: { id: up.jsonBody.file.id } });
+    expect(r.headers['Content-Type']).toBe('text/html');
+    expect(r.headers['Content-Disposition']).toMatch(/^attachment;/);
+    expect(r.headers['X-Content-Type-Options']).toBe('nosniff');
   });
 
   it('アップは1人1分に決まった回数まで', async () => {

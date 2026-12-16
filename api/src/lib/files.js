@@ -31,6 +31,10 @@ export const FILE_TYPES = {
   xlsx: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
   xls: 'application/vnd.ms-excel',
   docx: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+  // HTML（ホームページのデザイン案など）。ダウンロードは必ず attachment・nosniff で返すので、
+  // サイトの中で HTML として開かれることはない。表示はアプリ側でサンドボックスの枠に入れる
+  html: 'text/html',
+  htm: 'text/html',
 };
 
 const KIND = /^[a-z][a-z0-9-]{0,31}$/;

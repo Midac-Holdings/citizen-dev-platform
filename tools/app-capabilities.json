@@ -12,5 +12,9 @@
   ],
   "ac-ca": [
     "file-storage"
+  ],
+  "cp-hpdesignkakunin": [
+    "file-storage",
+    "html-preview"
   ]
 }

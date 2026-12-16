@@ -3,6 +3,7 @@
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { capabilitiesFor } from './capabilities.mjs';
+import { VIEW_HEADERS } from '../api/src/lib/htmlView.js';
 
 export const CATEGORIES = ['申請・手続き', '施設・設備', 'お知らせ・情報', 'サポート', '管理'];
 export const STATUSES = ['available', 'preparing'];
@@ -133,6 +134,16 @@ export function toFilesAllowlist(apps, appCapabilities) {
   return map;
 }
 
+/** HTML 表示 API を使ってよいアプリと、使えるロール（tools/app-capabilities.json の html-preview と access） */
+export function toHtmlViewAllowlist(apps, appCapabilities) {
+  const map = {};
+  for (const { dept, app, manifest } of apps) {
+    const id = `${dept}-${app}`;
+    if ((appCapabilities[id] ?? []).includes('html-preview')) map[id] = [...manifest.access];
+  }
+  return map;
+}
+
 export function toReadAllowlist(apps) {
   const map = {};
   for (const { dept, app, manifest } of apps) {
@@ -219,6 +230,9 @@ export function toSwaConfig(apps, appCapabilities = {}) {
     if (caps.ai) appRoutes.push({ route: `/api/ai/${id}/*`, allowedRoles: ['authenticated'] });
     // ファイル保存（AI担当が許可したアプリだけ）：AI 読み取りと同じく、ロールの照合は API の中で行う
     if (caps.files) appRoutes.push({ route: `/api/files/${id}*`, allowedRoles: ['authenticated'] });
+    // HTML 表示（AI担当が許可したアプリだけ）：返すページは sandbox の CSP で隔離する（サイト共通の CSP の代わり）。
+    // ロールの照合は API の中で行う
+    if (caps.htmlView) appRoutes.push({ route: `/api/html-view/${id}`, allowedRoles: ['authenticated'], headers: { ...VIEW_HEADERS } });
     // 外部サイトの読み取り（申請不要・宣言制）：そのアプリを使える人だけが呼べる
     if (Array.isArray(manifest.readFrom) && manifest.readFrom.length) {
       appRoutes.push({ route: `/api/read/${id}*`, allowedRoles: [...manifest.access] });

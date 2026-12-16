@@ -36,6 +36,15 @@ export const CAPABILITIES = {
     connectSrc: [],
     frameSrc: [],
   },
+  // 基盤の HTML 表示 API（/api/html-view/<部署コード>-<アプリ名>）で、アップした HTML（デザイン案など）を
+  // 画面の中の枠に、スクリプトも動く形で表示する。返すページは CSP の sandbox で隔離され、
+  // サイトのログイン情報・データ・API には触れられず、外への通信もできない（api/src/lib/htmlView.js）
+  'html-preview': {
+    allowRules: [],
+    allowHosts: [],
+    connectSrc: [],
+    frameSrc: ["'self'"],
+  },
 };
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
@@ -66,6 +75,7 @@ export function capabilitiesFor(appId, appCapabilities) {
     api: (appCapabilities[appId] ?? []).includes('platform-api'),
     ai: (appCapabilities[appId] ?? []).includes('ai-document'),
     files: (appCapabilities[appId] ?? []).includes('file-storage'),
+    htmlView: (appCapabilities[appId] ?? []).includes('html-preview'),
   };
 }
 

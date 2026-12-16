@@ -15,7 +15,7 @@ const apps = [
   { dept: 'cp', app: 'hpwatcher', manifest: { ...manifest(['authenticated']), readFrom: ['www.midac.jp'] } },
   { dept: 'cp', app: 'contract', manifest: manifest(['cp_contract']) },
 ];
-const config = toSwaConfig(apps, { 'cp-contract': ['ai-document', 'file-storage'] });
+const config = toSwaConfig(apps, { 'cp-contract': ['ai-document', 'file-storage', 'html-preview'] });
 
 /** Easy Auth が付けるヘッダー（テスト用） */
 const easyAuth = (roles = [], extra = {}) => ({
@@ -111,6 +111,10 @@ describe('Web サーバー', () => {
           if (action === 'download') return { status: 200, body: Buffer.from('a,b'), headers: { 'Content-Type': 'text/csv', 'Content-Disposition': 'attachment; filename="x.csv"' } };
           return { status: 200, jsonBody: { action } };
         },
+        htmlView: async ({ appId, rawBody, fetchSite, fetchDest }) => {
+          calls.push({ appId, rawBody, fetchSite, fetchDest });
+          return { status: 200, body: new URLSearchParams(rawBody).get('html'), headers: { 'Content-Type': 'text/html; charset=utf-8' } };
+        },
         prInfo: async ({ prNumber, principalHeader }) => ({ status: 200, jsonBody: { prNumber, hasPrincipal: !!principalHeader } }),
         prSubmit: async ({ prNumber, body }) => ({ status: 200, jsonBody: { prNumber, body } }),
         devStatus: async ({ principalHeader }) => ({ status: 200, jsonBody: { hasPrincipal: !!principalHeader } }),
@@ -190,6 +194,26 @@ describe('Web サーバー', () => {
     // 許可のないアプリかどうかは API の中で確かめる（files.test.js）。ログインしていなければ入口で 401
     expect((await get('/api/files/cp-contract')).status).toBe(401);
     expect((await fetch(`${base}/api/files/cp-contract`, { method: 'DELETE', headers: easyAuth() })).status).toBe(404);
+  });
+
+  it('HTML 表示：送られた HTML を API に渡し、隔離（sandbox）の CSP を付けて返す', async () => {
+    calls.length = 0;
+    const r = await fetch(`${base}/api/html-view/cp-contract`, {
+      method: 'POST',
+      headers: { ...easyAuth(['cp_contract']), 'Content-Type': 'application/x-www-form-urlencoded', 'Sec-Fetch-Site': 'same-origin', 'Sec-Fetch-Dest': 'iframe' },
+      body: new URLSearchParams({ html: '<h1>案</h1>' }).toString(),
+    });
+    expect(r.status).toBe(200);
+    expect(await r.text()).toBe('<h1>案</h1>');
+    expect(r.headers.get('content-security-policy')).toMatch(/^sandbox allow-scripts;/);
+    expect(r.headers.get('x-frame-options')).toBe('SAMEORIGIN');
+    expect(calls[0]).toMatchObject({ appId: 'cp-contract', fetchSite: 'same-origin', fetchDest: 'iframe' });
+    // アプリの画面は、同じサイトの枠（html-view）を表示できる
+    const page = await get('/cp/contract/', easyAuth(['cp_contract']));
+    expect(page.headers.get('content-security-policy')).toContain("frame-src 'self'");
+    // ログインしていなければ入口で 401。GET は受け付けない
+    expect((await fetch(`${base}/api/html-view/cp-contract`, { method: 'POST', body: 'html=x' })).status).toBe(401);
+    expect((await get('/api/html-view/cp-contract', easyAuth(['cp_contract']))).status).toBe(404);
   });
 
   it('設定：だれでも読めるが、変えられるのは portal_admin だけ。メールアドレスの形を確かめる', async () => {
