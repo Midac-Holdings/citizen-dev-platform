@@ -1,0 +1,18 @@
+{
+  "name": "福利厚生web転記補助アプリ",
+  "description": "福利厚生サイトの申込一覧（書き出したファイル・コピーした表）と職員一覧（Excel）を会員番号で突き合わせ、Excel に転記する形（職員番号・氏名・所属・申込日・メニュー名・補助金額）でダウンロードできます。",
+  "category": "申請・手続き",
+  "icon": "🧾",
+  "color": "#1f8a4c",
+  "owner": "総務部人事G（SGP）",
+  "status": "available",
+  "access": [
+    "sgp_members"
+  ],
+  "request": {
+    "summary": "福利厚生のHPから必要情報を転記する補助アプリ",
+    "access": "部署全員（総務部人事G（SGP））",
+    "currentWork": "転記業務",
+    "hoursPerMonth": 10
+  }
+}
