@@ -1,0 +1,18 @@
+{
+  "name": "会社HPデザイン案確認",
+  "description": "AI などで作った会社ホームページのデザイン案（HTML）をアップすると、みんなで見比べられ、案ごとにコメントを付けられます。",
+  "category": "お知らせ・情報",
+  "icon": "🖥️",
+  "color": "#1f8a4c",
+  "owner": "CP",
+  "status": "available",
+  "access": [
+    "authenticated"
+  ],
+  "request": {
+    "summary": "AI等で作成した会社のHPのデザイン案を共有するアプリ。Cドライブに保管したHTMLをアップすると、複数でみることができ、かつ、そのページに対し、コメントを追加できる。",
+    "access": "全社員",
+    "currentWork": "HPのデザインの複数案の集積およびコメント収集",
+    "hoursPerMonth": 5
+  }
+}
