@@ -135,6 +135,19 @@ describe('App', () => {
     expect(screen.getByText(/HTML ファイル（\.html）を選んでください/)).toBeInTheDocument();
   });
 
+  it('見本で表示を確かめられる（保存しない・コメント欄なし）', async () => {
+    vi.stubGlobal('fetch', notConfiguredFetch());
+    const user = userEvent.setup();
+    render(<App now={now} />);
+    await screen.findByText(/まだ案はありません/);
+    await user.click(screen.getByRole('button', { name: '見本で表示を確かめる' }));
+    expect(await screen.findByTitle('デザイン案：表示の見本')).toBeInTheDocument();
+    await waitFor(() => expect(submitted[0].html).toContain('動き：OK'));
+    expect(screen.queryByLabelText('コメント')).not.toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: /一覧に戻る/ }));
+    expect(await screen.findByText(/まだ案はありません/)).toBeInTheDocument();
+  });
+
   it('スマホ幅に切り替えられる', async () => {
     vi.stubGlobal('fetch', notConfiguredFetch());
     const user = userEvent.setup();

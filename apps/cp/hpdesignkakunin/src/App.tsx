@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
+import { SAMPLE_HTML, SAMPLE_ID } from './sample';
 import { formatTime, openStore, type Comment, type Design, type Store } from './store';
 
 /** 案を表示する基盤の API（送った HTML を、隔離した場所として返す） */
@@ -53,6 +54,7 @@ export default function App({ now = Date.now }: Props) {
               setDesigns((ds) => [d, ...ds]);
               setSelected(d);
             }}
+            onSample={() => setSelected({ id: SAMPLE_ID, name: '表示の見本', uploadedAt: '', uploadedBy: '保存されません' })}
           />
           <section className="card">
             <h2>デザイン案の一覧</h2>
@@ -85,7 +87,7 @@ export default function App({ now = Date.now }: Props) {
   );
 }
 
-function Upload({ store, onAdded }: { store: Store | null; onAdded: (d: Design) => void }) {
+function Upload({ store, onAdded, onSample }: { store: Store | null; onAdded: (d: Design) => void; onSample: () => void }) {
   const [file, setFile] = useState<File | null>(null);
   const [name, setName] = useState('');
   const [error, setError] = useState('');
@@ -135,6 +137,12 @@ function Upload({ store, onAdded }: { store: Store | null; onAdded: (d: Design) 
         </button>
       </form>
       <p className="muted small">パソコン（C ドライブなど）に保存した HTML ファイルを選んでください。</p>
+      <p className="muted small">
+        案の動きが表示されないときは、
+        <button type="button" className="link" onClick={onSample}>
+          見本で表示を確かめる
+        </button>
+      </p>
     </section>
   );
 }
@@ -157,6 +165,11 @@ function Viewer({ store, design, onBack }: { store: Store; design: Design; onBac
 
   useEffect(() => {
     let alive = true;
+    if (design.id === SAMPLE_ID) {
+      setHtml(SAMPLE_HTML);
+      setComments([]);
+      return;
+    }
     store
       .getHtml(design)
       .then((h) => alive && setHtml(h))
@@ -196,7 +209,8 @@ function Viewer({ store, design, onBack }: { store: Store; design: Design; onBac
         </button>
         <h2>{design.name}</h2>
         <span className="item-meta">
-          {formatTime(design.uploadedAt)}・{design.uploadedBy}
+          {design.uploadedAt ? `${formatTime(design.uploadedAt)}・` : ''}
+          {design.uploadedBy}
         </span>
         <div className="toggle" role="group" aria-label="表示の幅">
           <button className={width === 'pc' ? 'on' : ''} aria-pressed={width === 'pc'} onClick={() => setWidth('pc')}>
@@ -208,7 +222,7 @@ function Viewer({ store, design, onBack }: { store: Store; design: Design; onBac
         </div>
       </div>
       {error && <p className="error">{error}</p>}
-      <div className="viewer-body">
+      <div className={`viewer-body${design.id === SAMPLE_ID ? " solo" : ""}`}>
         <div className="frame-wrap">
           {html === null && <p className="muted">読み込み中…</p>}
           {/* 案は「隔離した場所」として表示する。案の中の動き（スクリプト・WebGL など）は動くが、
@@ -229,6 +243,7 @@ function Viewer({ store, design, onBack }: { store: Store; design: Design; onBac
             ※ 案は、このアプリとは切り離した安全な枠の中で表示します（動きも表示されます）。案の中からインターネットへのデータの送信はできません。
           </p>
         </div>
+        {design.id !== SAMPLE_ID && (
         <aside className="card comments">
           <h2>コメント{comments ? `（${comments.length}件）` : ''}</h2>
           {comments === null ? (
@@ -263,6 +278,7 @@ function Viewer({ store, design, onBack }: { store: Store; design: Design; onBac
             </button>
           </form>
         </aside>
+        )}
       </div>
     </main>
   );

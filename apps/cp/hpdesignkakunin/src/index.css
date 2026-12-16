@@ -57,3 +57,5 @@ button:disabled { opacity: 0.5; cursor: default; }
   .frame { height: 65vh; }
   .toggle { margin-left: 0; }
 }
+.link { background: none; color: var(--green); padding: 0; text-decoration: underline; font-weight: 700; }
+.viewer-body.solo { grid-template-columns: 1fr; }
