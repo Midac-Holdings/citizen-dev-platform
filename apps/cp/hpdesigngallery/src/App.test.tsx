@@ -38,9 +38,9 @@ describe('App（テスト用の画面＝ブラウザ内に保存）', () => {
     expect(JSON.parse(localStorage.getItem(LOCAL_KEY)!).designs).toHaveLength(1);
 
     await user.click(screen.getByRole('button', { name: /トップA案/ }));
-    const frame = screen.getByTitle('デザイン案：トップA案');
-    expect(frame).toHaveAttribute('sandbox', '');
-    expect(frame.getAttribute('srcdoc')).toContain('<h1>Hello</h1>');
+    const frame = screen.getByTitle('デザイン案：トップA案') as HTMLIFrameElement;
+    expect(frame).toHaveAttribute('src', 'viewer.html');
+    expect(frame).toHaveAttribute('sandbox', 'allow-scripts');
 
     await user.type(screen.getByLabelText('コメントを書く'), 'ボタンを大きく');
     await user.click(screen.getByRole('button', { name: 'コメントを追加' }));

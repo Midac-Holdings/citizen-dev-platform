@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import {
   addComment,
   addDesign,
@@ -248,10 +248,9 @@ function DesignDetail({
           </button>
         </div>
         <div className={`frame-wrap ${width}`}>
-          {/* sandbox：案の中のプログラムは動かさない（見た目だけを表示する） */}
-          <iframe title={`デザイン案：${design.title}`} sandbox="" srcDoc={design.html} className="frame" />
+          <DesignFrame key={design.id} title={`デザイン案：${design.title}`} html={design.html} />
         </div>
-        <p className="muted small">※ 安全のため、案の中の動き（スクリプト）は動きません。案の外にある画像・フォントなどは表示されません。</p>
+        <p className="muted small">※ 案は安全な囲いの中で表示します（動きも再現されます）。案の外にある画像・フォント・動画などは読み込まれません。</p>
       </section>
 
       <section className="card" aria-labelledby="comments-title">
@@ -285,4 +284,23 @@ function DesignDetail({
       </section>
     </main>
   );
+}
+
+/**
+ * デザイン案の表示。viewer.html（サイトとは別の出どころとして隔離されるページ）を埋め込み、
+ * 準備ができた合図を受けてから HTML を渡す。案の中の動き（スクリプト）は viewer.html の中だけで動く。
+ */
+export function DesignFrame({ title, html }: { title: string; html: string }) {
+  const ref = useRef<HTMLIFrameElement>(null);
+  useEffect(() => {
+    function onMessage(e: MessageEvent) {
+      const win = ref.current?.contentWindow;
+      if (!win || e.source !== win || e.data?.type !== 'viewer-ready') return;
+      // viewer.html は隔離された（出どころが null の）ページなので、宛先は '*' で送る。中身は表示する HTML だけ
+      win.postMessage({ type: 'design', html }, '*');
+    }
+    addEventListener('message', onMessage);
+    return () => removeEventListener('message', onMessage);
+  }, [html]);
+  return <iframe ref={ref} title={title} src="viewer.html" sandbox="allow-scripts" className="frame" />;
 }

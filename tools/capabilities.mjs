@@ -36,6 +36,16 @@ export const CAPABILITIES = {
     connectSrc: [],
     frameSrc: [],
   },
+  // アップした HTML（デザイン案など）を、動き（スクリプト）も含めて表示する。
+  // 表示はアプリの viewer.html（/<部署コード>/<アプリ名>/viewer.html）の中だけで行い、viewer.html には
+  // 専用の CSP（VIEWER_CSP：sandbox で別の出どころとして隔離・通信は一切なし）を付ける。
+  // アプリのページには、同じサイト内（viewer.html）の埋め込みだけを許可する
+  'html-preview': {
+    allowRules: [],
+    allowHosts: [],
+    connectSrc: [],
+    frameSrc: ["'self'"],
+  },
 };
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
@@ -66,6 +76,7 @@ export function capabilitiesFor(appId, appCapabilities) {
     api: (appCapabilities[appId] ?? []).includes('platform-api'),
     ai: (appCapabilities[appId] ?? []).includes('ai-document'),
     files: (appCapabilities[appId] ?? []).includes('file-storage'),
+    htmlPreview: (appCapabilities[appId] ?? []).includes('html-preview'),
   };
 }
 

@@ -14,6 +14,7 @@
     "file-storage"
   ],
   "cp-hpdesigngallery": [
-    "file-storage"
+    "file-storage",
+    "html-preview"
   ]
 }
