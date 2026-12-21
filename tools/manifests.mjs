@@ -195,6 +195,27 @@ export function buildCsp({ connectSrc = [], frameSrc = [], frameAncestors = "'no
 
 export const CSP = buildCsp();
 
+/**
+ * html-preview を許可されたアプリの viewer.html 用の CSP。
+ * - sandbox allow-scripts：サイトとは別の出どころ（opaque origin）として動かす。
+ *   ログイン情報・ブラウザ内の保存データ・アプリの画面には触れられない
+ * - default-src 'none'：外部・社内を問わず、通信は一切できない（画像・フォントは data: のみ）
+ * - 埋め込めるのは同じサイトの画面からだけ（frame-ancestors 'self'）
+ */
+export const VIEWER_CSP = [
+  'sandbox allow-scripts',
+  "default-src 'none'",
+  "script-src 'self' 'unsafe-inline'",
+  "style-src 'self' 'unsafe-inline'",
+  'img-src data: blob:',
+  'font-src data:',
+  'media-src data: blob:',
+  "form-action 'none'",
+  "base-uri 'none'",
+  "object-src 'none'",
+  "frame-ancestors 'self'",
+].join('; ');
+
 /** ポータルの管理画面（/admin/）を開けるロール */
 export const ADMIN_ROLE = 'portal_admin';
 
@@ -205,6 +226,14 @@ export function toSwaConfig(apps, appCapabilities = {}) {
     const id = `${dept}-${app}`;
     const caps = capabilitiesFor(id, appCapabilities);
     const route = { route: `/${dept}/${app}/*`, allowedRoles: [...manifest.access] };
+    // HTML の表示（AI担当が許可したアプリだけ）：viewer.html だけを、隔離した CSP で配る（アプリのルートより先に置く）
+    if (caps.htmlPreview) {
+      appRoutes.push({
+        route: `/${dept}/${app}/viewer.html`,
+        allowedRoles: [...manifest.access],
+        headers: { 'Content-Security-Policy': VIEWER_CSP, 'X-Frame-Options': 'SAMEORIGIN' },
+      });
+    }
     if (caps.connectSrc.length || caps.frameSrc.length) {
       // 許可されたアプリだけ、通信先を追加した CSP に差し替える（サインイン用に同じサイト内の埋め込みも許可）
       route.headers = {
@@ -264,7 +293,7 @@ export const TESTER_ROLE = 'preview_tester';
  * - 管理画面（portal_admin）はそのまま
  * 社員が使う入口は App Service（IP 制限＋社内のみ）で、こちらは変えない。
  */
-const APP_ROUTE = /^\/(?!admin|assets\/)[a-z0-9-]+\/[a-z0-9-]+\/\*$|^\/api\//;
+const APP_ROUTE = /^\/(?!admin|assets\/)[a-z0-9-]+\/[a-z0-9-]+\/(\*|viewer\.html)$|^\/api\//;
 
 export function restrictToTesters(config, role = TESTER_ROLE) {
   return {
