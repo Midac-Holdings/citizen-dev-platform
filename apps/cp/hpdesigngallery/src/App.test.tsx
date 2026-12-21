@@ -40,7 +40,7 @@ describe('App（テスト用の画面＝ブラウザ内に保存）', () => {
     await user.click(screen.getByRole('button', { name: 'トップA案 を開く' }));
     const frame = screen.getByTitle('デザイン案：トップA案') as HTMLIFrameElement;
     expect(frame).toHaveAttribute('src', 'viewer.html');
-    expect(frame).toHaveAttribute('sandbox', 'allow-scripts');
+    expect(frame).toHaveAttribute('sandbox', 'allow-scripts allow-popups allow-popups-to-escape-sandbox');
 
     await user.type(screen.getByLabelText('コメントを書く'), 'ボタンを大きく');
     await user.click(screen.getByRole('button', { name: 'コメントを追加' }));

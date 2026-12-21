@@ -199,11 +199,13 @@ export const CSP = buildCsp();
  * html-preview を許可されたアプリの viewer.html 用の CSP。
  * - sandbox allow-scripts：サイトとは別の出どころ（opaque origin）として動かす。
  *   ログイン情報・ブラウザ内の保存データ・アプリの画面には触れられない
+ * - allow-popups allow-popups-to-escape-sandbox：案の中のリンク（https://…）を、クリックしたときに
+ *   新しいタブで、ふつうのページとして開けるようにする（この画面の中では、どこにも移動しない）
  * - default-src 'none'：外部・社内を問わず、通信は一切できない（画像・フォントは data: のみ）
  * - 埋め込めるのは同じサイトの画面からだけ（frame-ancestors 'self'）
  */
 export const VIEWER_CSP = [
-  'sandbox allow-scripts',
+  'sandbox allow-scripts allow-popups allow-popups-to-escape-sandbox',
   "default-src 'none'",
   "script-src 'self' 'unsafe-inline'",
   "style-src 'self' 'unsafe-inline'",

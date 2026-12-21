@@ -486,7 +486,8 @@ export function DesignFrame({ title, html, decorative = false }: { title: string
       ref={ref}
       title={title}
       src="viewer.html"
-      sandbox="allow-scripts"
+      // 縮小表示ではリンクを開かせない。大きく表示したときだけ、案の中のリンクを新しいタブで開けるようにする
+      sandbox={decorative ? 'allow-scripts' : 'allow-scripts allow-popups allow-popups-to-escape-sandbox'}
       className="frame"
       loading={decorative ? 'lazy' : undefined}
       tabIndex={decorative ? -1 : undefined}
