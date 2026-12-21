@@ -335,12 +335,24 @@ function UploadForm({ onUpload, disabled }: { onUpload: (input: { title: string;
 }
 
 /** いいねボタン。押すと いいね／取り消し */
-function LikeButton({ like, name, onToggle, big = false }: { like: LikeSummary; name: string; onToggle: () => Promise<void>; big?: boolean }) {
+function LikeButton({
+  like,
+  name,
+  onToggle,
+  big = false,
+  className = '',
+}: {
+  like: LikeSummary;
+  name: string;
+  onToggle: () => Promise<void>;
+  big?: boolean;
+  className?: string;
+}) {
   const [busy, setBusy] = useState(false);
   return (
     <button
       type="button"
-      className={`like ${like.mine ? 'on' : ''} ${big ? 'big' : ''}`}
+      className={`like ${like.mine ? 'on' : ''} ${big ? 'big' : ''} ${className}`}
       aria-pressed={like.mine}
       aria-label={`${name} にいいね（${like.count}件）`}
       title={like.mine ? 'いいねを取り消す' : 'いいね'}
@@ -475,6 +487,9 @@ function DesignDetail({
         </div>
         <p className="muted small light">※ 案は安全な囲いの中で表示します（動きも再現されます）。案の外にある画像・フォント・動画などは読み込まれません。</p>
       </section>
+
+      {/* 案を見ながら・見終わってから押せるように、画面の右下にいつも出しておく */}
+      <LikeButton like={like} name={`${design.title || design.fileName}（右下）`} onToggle={onLike} big className="fab" />
 
       <section className="talk" aria-labelledby="comments-title">
         <div className="section-head">

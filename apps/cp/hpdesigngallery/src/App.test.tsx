@@ -132,8 +132,15 @@ describe('App（いいね）', () => {
     await user.click(await screen.findByRole('button', { name: 'A案 を開く' }));
     expect(screen.getByText('この案が気に入ったら、いいねを押してください')).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'A案 にいいね（0件）' }));
-    expect(await screen.findByText('いいね済み')).toBeInTheDocument();
+    expect(await screen.findAllByText('いいね済み')).toHaveLength(2);
     expect(screen.getByText('いいねした人：あなた')).toBeInTheDocument();
+
+    // 画面の右下のボタンでも押せる（2回目は取り消し）
+    const fab = screen.getByRole('button', { name: 'A案（右下） にいいね（1件）' });
+    expect(fab).toHaveAttribute('aria-pressed', 'true');
+    await user.click(fab);
+    expect(await screen.findByRole('button', { name: 'A案（右下） にいいね（0件）' })).toHaveAttribute('aria-pressed', 'false');
+    expect(screen.getByText('この案が気に入ったら、いいねを押してください')).toBeInTheDocument();
   });
 });
 
