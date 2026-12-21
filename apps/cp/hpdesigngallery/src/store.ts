@@ -1,6 +1,6 @@
 // デザイン案とコメントの保存・読み込み。
 // - 本番・検証用：基盤のファイル保存 API（/api/files/cp-hpdesigngallery）で、社内の保存先（Azure）に JSON として残す。
-//   デザイン案は種類 designs、コメントは種類 comments。保存先では「種類/年/月/日」のフォルダに、
+//   デザイン案は種類 designs、コメントは種類 comments、いいねは種類 likes。保存先では「種類/年/月/日」のフォルダに、
 //   アップした人と日時つきで記録される。上書き・削除はできない（消すのは AI担当）。
 // - テスト用の画面（プレビュー1）：API が not-configured を返すので、このブラウザの中（localStorage）にだけ保存する。
 const API = '/api/files/cp-hpdesigngallery';
@@ -28,14 +28,24 @@ export type Comment = {
   uploadedBy: string;
 };
 
+/** いいねの記録。押す・取り消すたびに1件ずつ残し、人ごとの最後の記録で数える（保存先は上書きできないため） */
+export type Like = {
+  id: string;
+  designId: string;
+  on: boolean;
+  uploadedAt: string;
+  uploadedBy: string;
+};
+
 export type Mode = 'remote' | 'local';
 
-export type Gallery = { mode: Mode; designs: Design[]; comments: Comment[] };
+export type Gallery = { mode: Mode; designs: Design[]; comments: Comment[]; likes: Like[] };
 
 type StoredFile = { id: string; kind: string; name: string; size: number; uploadedAt: string; uploadedBy: string };
 
 type DesignFile = { type: 'design'; title: string; note: string; fileName: string; html: string };
 type CommentFile = { type: 'comment'; designId: string; text: string };
+type LikeFile = { type: 'like'; designId: string; on: boolean };
 
 export class StoreError extends Error {}
 
@@ -160,9 +170,11 @@ async function readCached<T>(id: string): Promise<T | null> {
 
 async function loadRemote(now: number): Promise<Gallery> {
   const months = monthsBetween(START_MONTH, currentMonth(now));
-  const lists = await Promise.all(months.flatMap((m) => [apiList('designs', m), apiList('comments', m)]));
-  const designFiles = lists.filter((_, i) => i % 2 === 0).flat();
-  const commentFiles = lists.filter((_, i) => i % 2 === 1).flat();
+  const kinds = ['designs', 'comments', 'likes'];
+  const lists = await Promise.all(months.flatMap((m) => kinds.map((k) => apiList(k, m))));
+  const designFiles = lists.filter((_, i) => i % 3 === 0).flat();
+  const commentFiles = lists.filter((_, i) => i % 3 === 1).flat();
+  const likeFiles = lists.filter((_, i) => i % 3 === 2).flat();
 
   const designs = (
     await Promise.all(
@@ -184,12 +196,22 @@ async function loadRemote(now: number): Promise<Gallery> {
     )
   ).filter((c): c is Comment => c !== null);
 
-  return { mode: 'remote', designs: designs.sort(newestFirst), comments: comments.sort(oldestFirst) };
+  const likes = (
+    await Promise.all(
+      likeFiles.map(async (f): Promise<Like | null> => {
+        const c = await readCached<LikeFile>(f.id);
+        if (!c || c.type !== 'like' || typeof c.on !== 'boolean') return null;
+        return { id: f.id, designId: String(c.designId ?? ''), on: c.on, uploadedAt: f.uploadedAt, uploadedBy: f.uploadedBy };
+      }),
+    )
+  ).filter((l): l is Like => l !== null);
+
+  return { mode: 'remote', designs: designs.sort(newestFirst), comments: comments.sort(oldestFirst), likes: likes.sort(oldestFirst) };
 }
 
 // ---- このブラウザの中（テスト用の画面） ----
 
-type LocalData = { designs: Design[]; comments: Comment[] };
+type LocalData = { designs: Design[]; comments: Comment[]; likes: Like[] };
 
 export function loadLocal(): LocalData {
   try {
@@ -197,9 +219,10 @@ export function loadLocal(): LocalData {
     return {
       designs: Array.isArray(raw.designs) ? raw.designs : [],
       comments: Array.isArray(raw.comments) ? raw.comments : [],
+      likes: Array.isArray(raw.likes) ? raw.likes : [],
     };
   } catch {
-    return { designs: [], comments: [] };
+    return { designs: [], comments: [], likes: [] };
   }
 }
 
@@ -213,6 +236,51 @@ function saveLocal(data: LocalData) {
 
 const localId = (prefix: string, now: number) => `${prefix}-${now}-${Math.random().toString(36).slice(2, 8)}`;
 
+// ---- 自分（このブラウザで使っている人） ----
+// 保存したときに保存先が返す「アップした人」を覚えておき、自分のいいねかどうかの判断に使う。
+// （ログインの仕組みには触れない。まだ何も保存していないときは「いいねしていない」として扱う）
+export const ME_KEY = 'cp-hpdesigngallery:me';
+export const LOCAL_ME = 'あなた';
+
+function rememberMe(who: string) {
+  try {
+    if (who) localStorage.setItem(ME_KEY, who);
+  } catch {
+    // 覚えられなくても動く
+  }
+}
+
+export function myName(mode: Mode): string | null {
+  if (mode === 'local') return LOCAL_ME;
+  try {
+    return localStorage.getItem(ME_KEY);
+  } catch {
+    return null;
+  }
+}
+
+// ---- いいねの集計 ----
+
+export type LikeSummary = { count: number; users: string[]; mine: boolean };
+
+/** デザイン案ごとのいいね。人ごとに最後の記録だけを見る（押す→取り消す→押す、でも1人1つ） */
+export function summarizeLikes(likes: Like[], me: string | null): Map<string, LikeSummary> {
+  const last = new Map<string, Like>();
+  for (const l of [...likes].sort(oldestFirst)) last.set(`${l.designId}\n${l.uploadedBy}`, l);
+  const out = new Map<string, LikeSummary>();
+  for (const l of last.values()) {
+    if (!l.on) continue;
+    const s = out.get(l.designId) ?? { count: 0, users: [], mine: false };
+    s.count += 1;
+    s.users.push(l.uploadedBy);
+    if (me && l.uploadedBy === me) s.mine = true;
+    out.set(l.designId, s);
+  }
+  return out;
+}
+
+export const NO_LIKES: LikeSummary = { count: 0, users: [], mine: false };
+
 // ---- 画面から使う関数 ----
 
 /** デザイン案とコメントを全部読み込む。保存先がない環境では、ブラウザ内のものを返す */
@@ -222,7 +290,7 @@ export async function loadGallery(now = Date.now()): Promise<Gallery> {
   } catch (e) {
     if (e instanceof NotConfigured) {
       const d = loadLocal();
-      return { mode: 'local', designs: [...d.designs].sort(newestFirst), comments: [...d.comments].sort(oldestFirst) };
+      return { mode: 'local', designs: [...d.designs].sort(newestFirst), comments: [...d.comments].sort(oldestFirst), likes: [...d.likes].sort(oldestFirst) };
     }
     if (e instanceof StoreError) throw e;
     throw new StoreError('保存先に接続できませんでした。時間をおいて「最新にする」を押してください');
@@ -240,6 +308,7 @@ export async function addDesign(mode: Mode, input: { title: string; note: string
   try {
     const f = await apiSave('designs', 'design.json', content);
     cache.set(f.id, content);
+    rememberMe(f.uploadedBy);
     return { id: f.id, title: content.title, note: content.note, fileName: content.fileName, html: content.html, uploadedAt: f.uploadedAt, uploadedBy: f.uploadedBy };
   } catch (e) {
     throw e instanceof StoreError ? e : new StoreError('保存できませんでした。時間をおいてお試しください');
@@ -257,8 +326,28 @@ export async function addComment(mode: Mode, designId: string, text: string, now
   try {
     const f = await apiSave('comments', 'comment.json', content);
     cache.set(f.id, content);
+    rememberMe(f.uploadedBy);
     return { id: f.id, designId, text: content.text, uploadedAt: f.uploadedAt, uploadedBy: f.uploadedBy };
   } catch (e) {
     throw e instanceof StoreError ? e : new StoreError('保存できませんでした。時間をおいてお試しください');
+  }
+}
+
+/** いいねする（on: true）／取り消す（on: false） */
+export async function setLike(mode: Mode, designId: string, on: boolean, now = Date.now()): Promise<Like> {
+  const content: LikeFile = { type: 'like', designId, on };
+  if (mode === 'local') {
+    const like: Like = { id: localId('like', now), designId, on, uploadedAt: new Date(now).toISOString(), uploadedBy: LOCAL_ME };
+    const d = loadLocal();
+    saveLocal({ ...d, likes: [...d.likes, like] });
+    return like;
+  }
+  try {
+    const f = await apiSave('likes', 'like.json', content);
+    cache.set(f.id, content);
+    rememberMe(f.uploadedBy);
+    return { id: f.id, designId, on, uploadedAt: f.uploadedAt, uploadedBy: f.uploadedBy };
+  } catch (e) {
+    throw e instanceof StoreError ? e : new StoreError('いいねを保存できませんでした。時間をおいてお試しください');
   }
 }

@@ -73,6 +73,70 @@ describe('App（テスト用の画面＝ブラウザ内に保存）', () => {
   });
 });
 
+describe('App（いいね）', () => {
+  beforeEach(() => {
+    localStorage.clear();
+    clearCache();
+    vi.stubGlobal('fetch', vi.fn(async () => notConfigured()));
+  });
+  afterEach(() => vi.unstubAllGlobals());
+
+  const d = (id: string, title: string, at: string) => ({ id, title, note: '', fileName: `${id}.html`, html: '<p>x</p>', uploadedAt: at, uploadedBy: 'あなた' });
+
+  it('一覧でいいねを押す・取り消す。合計にも出る', async () => {
+    localStorage.setItem(LOCAL_KEY, JSON.stringify({ designs: [d('a', 'A案', '2026-12-21T00:00:00Z')], comments: [] }));
+    const user = userEvent.setup();
+    render(<App />);
+    const btn = await screen.findByRole('button', { name: 'A案 にいいね（0件）' });
+    await user.click(btn);
+    const on = await screen.findByRole('button', { name: 'A案 にいいね（1件）' });
+    expect(on).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.getByText('いいね').nextElementSibling).toHaveTextContent('1');
+    expect(JSON.parse(localStorage.getItem(LOCAL_KEY)!).likes).toHaveLength(1);
+    // いいねを押しても、案は開かない
+    expect(screen.queryByRole('button', { name: /一覧に戻る/ })).toBeNull();
+
+    await user.click(on);
+    expect(await screen.findByRole('button', { name: 'A案 にいいね（0件）' })).toHaveAttribute('aria-pressed', 'false');
+  });
+
+  it('いいね順に並べ替えると、多い順に並び、1位に印が付く', async () => {
+    const like = (designId: string, by: string, at: string) => ({ id: `l-${designId}-${by}`, designId, on: true, uploadedAt: at, uploadedBy: by });
+    localStorage.setItem(
+      LOCAL_KEY,
+      JSON.stringify({
+        designs: [d('a', '古い案', '2026-12-20T00:00:00Z'), d('b', '新しい案', '2026-12-21T00:00:00Z')],
+        comments: [],
+        likes: [like('a', 'x', '2026-12-21T01:00:00Z'), like('a', 'y', '2026-12-21T01:01:00Z'), like('b', 'x', '2026-12-21T01:02:00Z')],
+      }),
+    );
+    const user = userEvent.setup();
+    render(<App />);
+    const titles = () => screen.getAllByRole('button', { name: / を開く$/ }).map((b) => b.getAttribute('aria-label'));
+    await screen.findByRole('button', { name: '古い案 を開く' });
+    expect(titles()).toEqual(['新しい案 を開く', '古い案 を開く']);
+    expect(screen.queryByText('1位')).toBeNull();
+
+    await user.click(screen.getByRole('button', { name: '♥ いいね順' }));
+    expect(titles()).toEqual(['古い案 を開く', '新しい案 を開く']);
+    expect(screen.getByText('1位')).toBeInTheDocument();
+    expect(screen.getByText('2位')).toBeInTheDocument();
+    // No. はアップした順のまま
+    expect(screen.getByText('No.01').closest('article')).toHaveTextContent('古い案');
+  });
+
+  it('詳細画面でもいいねできる', async () => {
+    localStorage.setItem(LOCAL_KEY, JSON.stringify({ designs: [d('a', 'A案', '2026-12-21T00:00:00Z')], comments: [] }));
+    const user = userEvent.setup();
+    render(<App />);
+    await user.click(await screen.findByRole('button', { name: 'A案 を開く' }));
+    expect(screen.getByText('この案が気に入ったら、いいねを押してください')).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'A案 にいいね（0件）' }));
+    expect(await screen.findByText('いいね済み')).toBeInTheDocument();
+    expect(screen.getByText('いいねした人：あなた')).toBeInTheDocument();
+  });
+});
+
 describe('App（ドロップ・前後の案）', () => {
   beforeEach(() => {
     localStorage.clear();
@@ -120,16 +184,28 @@ describe('App（社内の保存先）', () => {
           const id = decodeURIComponent(url.split('id=')[1]);
           const body = id.startsWith('designs/')
             ? { type: 'design', title: 'C案', note: '', fileName: 'c.html', html: '<p>c</p>' }
-            : { type: 'comment', designId: 'designs/2026/12/21/1_a_design.json', text: 'いいですね' };
+            : id.startsWith('likes/')
+              ? { type: 'like', designId: 'designs/2026/12/21/1_a_design.json', on: !id.includes('off') }
+              : { type: 'comment', designId: 'designs/2026/12/21/1_a_design.json', text: 'いいですね' };
           return new Response(JSON.stringify(body));
         }
         const kind = new URL(url, 'http://localhost').searchParams.get('kind');
         const month = new URL(url, 'http://localhost').searchParams.get('month');
         if (month !== '2026-12') return new Response(JSON.stringify({ files: [] }));
+        const like = (id: string, at: string, by: string) => ({ id, kind, name: 'like.json', size: 1, uploadedAt: at, uploadedBy: by });
         const files =
           kind === 'designs'
             ? [{ id: 'designs/2026/12/21/1_a_design.json', kind, name: 'design.json', size: 1, uploadedAt: '2026-12-21T01:00:00Z', uploadedBy: 'taro@example.com' }]
-            : [{ id: 'comments/2026/12/21/2_b_comment.json', kind, name: 'comment.json', size: 1, uploadedAt: '2026-12-21T02:00:00Z', uploadedBy: 'hanako@example.com' }];
+            : kind === 'likes'
+              ? [
+                  // hanako：押して、取り消して、また押した → 1つ。jiro：押して取り消した → 0
+                  like('likes/1_on.json', '2026-12-21T03:00:00Z', 'hanako@example.com'),
+                  like('likes/2_off.json', '2026-12-21T03:01:00Z', 'hanako@example.com'),
+                  like('likes/3_on.json', '2026-12-21T03:02:00Z', 'hanako@example.com'),
+                  like('likes/4_on.json', '2026-12-21T03:03:00Z', 'jiro@example.com'),
+                  like('likes/5_off.json', '2026-12-21T03:04:00Z', 'jiro@example.com'),
+                ]
+              : [{ id: 'comments/2026/12/21/2_b_comment.json', kind, name: 'comment.json', size: 1, uploadedAt: '2026-12-21T02:00:00Z', uploadedBy: 'hanako@example.com' }];
         return new Response(JSON.stringify({ files }));
       }),
     );
@@ -139,9 +215,11 @@ describe('App（社内の保存先）', () => {
     expect(await screen.findByText('💬 1件')).toBeInTheDocument();
     expect(screen.getByText(/^taro・/)).toBeInTheDocument();
     expect(screen.getByTitle('C案 の縮小表示')).toHaveAttribute('src', 'viewer.html');
+    expect(screen.getByRole('button', { name: 'C案 にいいね（1件）' })).toHaveAttribute('aria-pressed', 'false');
     await user.click(screen.getByRole('button', { name: 'C案 を開く' }));
     expect(screen.getByText('いいですね')).toBeInTheDocument();
     expect(screen.getByText(/^hanako・/)).toBeInTheDocument();
+    expect(screen.getByText('いいねした人：hanako')).toBeInTheDocument();
   });
 
   it('保存先につながらないときはメッセージを出す', async () => {
