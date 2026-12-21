@@ -14,15 +14,6 @@ import {
 
 type Status = { kind: 'loading' } | { kind: 'ready' } | { kind: 'error'; message: string };
 
-/** 一覧のカードにつける色（案ごとに決まる） */
-const ACCENTS = ['#ff5a5f', '#7c5cff', '#00b3a4', '#ffb400', '#ff7ac6', '#2d7dff'];
-
-function hashOf(s: string): number {
-  let h = 0;
-  for (const ch of s) h = (h * 31 + ch.charCodeAt(0)) | 0;
-  return Math.abs(h);
-}
-export const accentOf = (key: string) => ACCENTS[hashOf(key) % ACCENTS.length];
 /** 名前（メールアドレス）の頭文字 */
 export const initialOf = (who: string) => (who.trim()[0] ?? '?').toUpperCase();
 /** メールアドレスなら @ の前だけ */
@@ -90,16 +81,14 @@ export default function App() {
       ) : (
         <>
           <header className="hero">
-            <div className="blob b1" aria-hidden="true" />
-            <div className="blob b2" aria-hidden="true" />
-            <div className="blob b3" aria-hidden="true" />
             <div className="hero-inner">
               <a className="back" href="/">← ポータルに戻る</a>
               <p className="eyebrow">HP DESIGN GALLERY</p>
               <h1>
-                <span className="emoji" aria-hidden="true">🎨</span>
-                HPデザイン案<em>ギャラリー</em>
+                <span className="nowrap">HPデザイン案</span>
+                <em className="nowrap">ギャラリー</em>
               </h1>
+              <span className="rule" aria-hidden="true" />
               <p className="lead">
                 AI で生まれたアイデアも、こだわりの一枚も。
                 <br />
@@ -147,7 +136,7 @@ export default function App() {
               )}
               <ul className="cards">
                 {gallery.designs.map((d, i) => (
-                  <li key={d.id} style={{ ['--accent' as string]: accentOf(d.id) }}>
+                  <li key={d.id}>
                     <article className="card">
                       <span className="thumb">
                         <span className="chrome" aria-hidden="true">
@@ -179,7 +168,7 @@ export default function App() {
           </main>
         </>
       )}
-      <footer className="footer">HP Design Gallery — CP</footer>
+      <footer className="footer">HP DESIGN GALLERY — CP</footer>
     </div>
   );
 }
@@ -338,7 +327,7 @@ function DesignDetail({
   }
 
   return (
-    <div className="detail" style={{ ['--accent' as string]: accentOf(design.id) }}>
+    <div className="detail">
       <div className="detail-bar">
         <button type="button" className="ghost light" onClick={onBack}>
           ← 一覧に戻る
@@ -401,7 +390,7 @@ function DesignDetail({
         {comments.length === 0 && <p className="muted">まだコメントはありません。最初のひとことをどうぞ。</p>}
         <ul className="comments">
           {comments.map((c) => (
-            <li key={c.id} style={{ ['--accent' as string]: accentOf(c.uploadedBy) }}>
+            <li key={c.id}>
               <span className="avatar big" aria-hidden="true">
                 {initialOf(c.uploadedBy)}
               </span>
