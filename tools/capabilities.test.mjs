@@ -86,7 +86,9 @@ describe('アプリごとの例外（ケイパビリティ）', () => {
     expect(viewer.route).toBe('/cp/gallery/viewer.html');
     expect(viewer.allowedRoles).toEqual(['authenticated']);
     expect(viewer.headers['Content-Security-Policy']).toBe(VIEWER_CSP);
-    expect(VIEWER_CSP).toContain('sandbox allow-scripts');
+    expect(VIEWER_CSP).toContain('sandbox allow-scripts allow-popups allow-popups-to-escape-sandbox');
+    // 画面全体を動かす・フォームを送る・別の出どころをやめる、は許さない
+    expect(VIEWER_CSP).not.toMatch(/allow-top-navigation|allow-forms|allow-modals/);
     expect(VIEWER_CSP).not.toContain('allow-same-origin');
     expect(VIEWER_CSP).toContain("default-src 'none'");
     expect(VIEWER_CSP).not.toMatch(/connect-src|https?:/);
