@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { addComment, addDesign, baseName, clearCache, currentMonth, formatTime, loadGallery, LOCAL_KEY, MAX_HTML_BYTES, monthsBetween, titleOf, validateHtmlFile } from './store';
+import { addComment, addDesign, baseName, clearCache, currentMonth, formatTime, loadGallery, LOCAL_KEY, MAX_HTML_BYTES, ME_KEY, monthsBetween, myName, setLike, summarizeLikes, titleOf, validateHtmlFile, type Like } from './store';
 
 describe('日付', () => {
   it('日本時間の月', () => {
@@ -69,11 +69,11 @@ describe('社内の保存先への保存', () => {
       vi.fn(async (url: string) => {
         if (url.includes('/download')) return new Response('not json');
         const kind = new URL(url, 'http://localhost').searchParams.get('kind');
-        return new Response(JSON.stringify({ files: kind === 'designs' ? [{ id: 'designs/2026/12/21/a', kind, name: 'a', size: 1, uploadedAt: '', uploadedBy: '' }] : [] }));
+        return new Response(JSON.stringify({ files: kind === 'designs' || kind === 'likes' ? [{ id: 'designs/2026/12/21/a', kind, name: 'a', size: 1, uploadedAt: '', uploadedBy: '' }] : [] }));
       }),
     );
     const g = await loadGallery(Date.parse('2026-12-21T00:00:00Z'));
-    expect(g).toEqual({ mode: 'remote', designs: [], comments: [] });
+    expect(g).toEqual({ mode: 'remote', designs: [], comments: [], likes: [] });
   });
 });
 
@@ -97,5 +97,59 @@ describe('ブラウザ内への保存（テスト用の画面）', () => {
   it('壊れたデータは空として扱う', async () => {
     localStorage.setItem(LOCAL_KEY, '{bad');
     expect((await loadGallery()).designs).toEqual([]);
+  });
+});
+
+describe('いいね', () => {
+  beforeEach(() => {
+    localStorage.clear();
+    clearCache();
+  });
+  afterEach(() => vi.unstubAllGlobals());
+
+  const l = (designId: string, by: string, on: boolean, at: string): Like => ({ id: `${designId}${by}${at}`, designId, on, uploadedAt: at, uploadedBy: by });
+
+  it('人ごとに最後の記録で数える（1人1つ）', () => {
+    const s = summarizeLikes(
+      [
+        l('a', 'taro', true, '2026-12-21T01:00:00Z'),
+        l('a', 'taro', true, '2026-12-21T01:01:00Z'),
+        l('a', 'hanako', true, '2026-12-21T01:02:00Z'),
+        l('a', 'hanako', false, '2026-12-21T01:03:00Z'),
+        l('b', 'hanako', true, '2026-12-21T01:04:00Z'),
+        // 並びが前後していても、日時で判断する
+        l('b', 'jiro', false, '2026-12-21T02:00:00Z'),
+        l('b', 'jiro', true, '2026-12-21T01:00:00Z'),
+      ],
+      'hanako',
+    );
+    expect(s.get('a')).toEqual({ count: 1, users: ['taro'], mine: false });
+    expect(s.get('b')).toEqual({ count: 1, users: ['hanako'], mine: true });
+  });
+
+  it('社内の保存先に種類 likes で保存し、保存した人を「自分」として覚える', async () => {
+    const fetchMock = vi.fn(async (_url: string, init?: RequestInit) => {
+      const body = JSON.parse(String(init?.body));
+      expect(body.kind).toBe('likes');
+      expect(JSON.parse(new TextDecoder().decode(Uint8Array.from(atob(body.file.data), (c) => c.charCodeAt(0))))).toEqual({ type: 'like', designId: 'd1', on: true });
+      return new Response(JSON.stringify({ file: { id: 'likes/2026/12/21/x_like.json', kind: 'likes', name: 'like.json', size: 1, uploadedAt: '2026-12-21T00:00:00Z', uploadedBy: 'taro@example.com' } }));
+    });
+    vi.stubGlobal('fetch', fetchMock);
+    expect(myName('remote')).toBeNull();
+    const like = await setLike('remote', 'd1', true);
+    expect(like).toMatchObject({ designId: 'd1', on: true, uploadedBy: 'taro@example.com' });
+    expect(localStorage.getItem(ME_KEY)).toBe('taro@example.com');
+    expect(myName('remote')).toBe('taro@example.com');
+    expect(myName('local')).toBe('あなた');
+  });
+
+  it('テスト用の画面では、ブラウザの中に保存する（前の形式のデータも読める）', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify({ code: 'not-configured' }), { status: 503 })));
+    localStorage.setItem(LOCAL_KEY, JSON.stringify({ designs: [], comments: [] }));
+    expect((await loadGallery()).likes).toEqual([]);
+    await setLike('local', 'd1', true);
+    const g = await loadGallery();
+    expect(g.likes).toHaveLength(1);
+    expect(g.likes[0]).toMatchObject({ designId: 'd1', on: true, uploadedBy: 'あなた' });
   });
 });

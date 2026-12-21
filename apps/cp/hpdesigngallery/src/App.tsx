@@ -5,11 +5,16 @@ import {
   baseName,
   formatTime,
   loadGallery,
+  myName,
+  NO_LIKES,
+  setLike,
+  summarizeLikes,
   titleOf,
   validateHtmlFile,
   type Comment,
   type Design,
   type Gallery,
+  type LikeSummary,
 } from './store';
 
 type Status = { kind: 'loading' } | { kind: 'ready' } | { kind: 'error'; message: string };
@@ -20,7 +25,9 @@ export const initialOf = (who: string) => (who.trim()[0] ?? '?').toUpperCase();
 export const shortName = (who: string) => who.split('@')[0] || who;
 
 export default function App() {
-  const [gallery, setGallery] = useState<Gallery>({ mode: 'remote', designs: [], comments: [] });
+  const [gallery, setGallery] = useState<Gallery>({ mode: 'remote', designs: [], comments: [], likes: [] });
+  const [order, setOrder] = useState<'new' | 'likes'>('new');
+  const [likeError, setLikeError] = useState('');
   const [status, setStatus] = useState<Status>({ kind: 'loading' });
   const [selectedId, setSelectedId] = useState<string | null>(null);
 
@@ -44,9 +51,37 @@ export default function App() {
     return m;
   }, [gallery.comments]);
 
+  const likes = useMemo(() => summarizeLikes(gallery.likes, myName(gallery.mode)), [gallery.likes, gallery.mode]);
+  const likeOf = (id: string) => likes.get(id) ?? NO_LIKES;
+  const totalLikes = [...likes.values()].reduce((n, s) => n + s.count, 0);
+
+  async function toggleLike(id: string) {
+    setLikeError('');
+    try {
+      const l = await setLike(gallery.mode, id, !likeOf(id).mine);
+      setGallery((g) => ({ ...g, likes: [...g.likes, l] }));
+    } catch (e) {
+      setLikeError((e as Error).message);
+    }
+  }
+
+  // 一覧の並び。No. はアップした順の番号のまま
+  const total = gallery.designs.length;
+  const noOf = new Map(gallery.designs.map((d, i) => [d.id, total - i]));
+  const shown =
+    order === 'likes'
+      ? [...gallery.designs].sort((a, b) => likeOf(b.id).count - likeOf(a.id).count || (noOf.get(b.id) ?? 0) - (noOf.get(a.id) ?? 0))
+      : gallery.designs;
+  // いいね順の上位3つ（いいねが1つ以上のもの）に順位を付ける。同じ数なら同じ順位
+  const rankOf = (id: string) => {
+    const c = likeOf(id).count;
+    if (order !== 'likes' || c === 0) return 0;
+    const r = 1 + shown.filter((d) => likeOf(d.id).count > c).length;
+    return r <= 3 ? r : 0;
+  };
+
   const selectedIndex = gallery.designs.findIndex((d) => d.id === selectedId);
   const selected = selectedIndex >= 0 ? gallery.designs[selectedIndex] : null;
-  const total = gallery.designs.length;
 
   function open(id: string | null) {
     setSelectedId(id);
@@ -58,8 +93,13 @@ export default function App() {
       {status.kind !== 'loading' && (
         <p className={`notice ${gallery.mode}`} role="note">
           {gallery.mode === 'remote'
-            ? 'デザイン案とコメントは社内の保存場所（Azure）に保存され、全社員が見られます。消したいときは AI担当に連絡してください。'
+            ? 'デザイン案・コメント・いいねは社内の保存場所（Azure）に保存され、全社員が見られます。消したいときは AI担当に連絡してください。'
             : 'この画面（テスト用）では社内の保存場所に保存しません。このブラウザの中にだけ保存され、ほかの人には見えません。'}
+        </p>
+      )}
+      {likeError && (
+        <p className="error toast" role="alert">
+          {likeError}
         </p>
       )}
 
@@ -67,6 +107,8 @@ export default function App() {
         <DesignDetail
           design={selected}
           no={total - selectedIndex}
+          like={likeOf(selected.id)}
+          onLike={() => toggleLike(selected.id)}
           comments={gallery.comments.filter((c) => c.designId === selected.id)}
           onBack={() => open(null)}
           onPrev={selectedIndex > 0 ? () => open(gallery.designs[selectedIndex - 1].id) : undefined}
@@ -103,6 +145,10 @@ export default function App() {
                   <dt>コメント</dt>
                   <dd>{gallery.comments.length}</dd>
                 </div>
+                <div>
+                  <dt>いいね</dt>
+                  <dd>{totalLikes}</dd>
+                </div>
               </dl>
             </div>
           </header>
@@ -122,9 +168,19 @@ export default function App() {
                 <h2 id="list-title">
                   <span className="en">EXHIBITION</span>デザイン案の一覧
                 </h2>
-                <button type="button" className="ghost" onClick={() => void reload()} disabled={status.kind === 'loading'}>
-                  ↻ 最新にする
-                </button>
+                <div className="list-tools">
+                  <div className="segmented small" role="group" aria-label="並べ方">
+                    <button type="button" className={order === 'new' ? 'on' : ''} aria-pressed={order === 'new'} onClick={() => setOrder('new')}>
+                      新しい順
+                    </button>
+                    <button type="button" className={order === 'likes' ? 'on' : ''} aria-pressed={order === 'likes'} onClick={() => setOrder('likes')}>
+                      ♥ いいね順
+                    </button>
+                  </div>
+                  <button type="button" className="ghost" onClick={() => void reload()} disabled={status.kind === 'loading'}>
+                    ↻ 最新にする
+                  </button>
+                </div>
               </div>
               {status.kind === 'loading' && <p className="muted">読み込み中…</p>}
               {status.kind === 'error' && <p className="error">{status.message}</p>}
@@ -135,7 +191,7 @@ export default function App() {
                 </div>
               )}
               <ul className="cards">
-                {gallery.designs.map((d, i) => (
+                {shown.map((d) => (
                   <li key={d.id}>
                     <article className="card">
                       <span className="thumb">
@@ -145,7 +201,8 @@ export default function App() {
                           <i />
                         </span>
                         <Thumbnail html={d.html} title={`${d.title || d.fileName} の縮小表示`} />
-                        <span className="no">No.{String(total - i).padStart(2, '0')}</span>
+                        <span className="no">No.{String(noOf.get(d.id) ?? 0).padStart(2, '0')}</span>
+                        {rankOf(d.id) > 0 && <span className={`rank r${rankOf(d.id)}`}>{rankOf(d.id)}位</span>}
                       </span>
                       <span className="card-body">
                         <span className="design-title">{d.title || d.fileName}</span>
@@ -160,6 +217,8 @@ export default function App() {
                       </span>
                       {/* カード全体を押せるように、上に透明なボタンを重ねる */}
                       <button type="button" className="card-button" onClick={() => open(d.id)} aria-label={`${d.title || d.fileName} を開く`} />
+                      {/* いいねは、カードを開くボタンより手前に置く */}
+                      <LikeButton like={likeOf(d.id)} name={d.title || d.fileName} onToggle={() => toggleLike(d.id)} />
                     </article>
                   </li>
                 ))}
@@ -275,9 +334,40 @@ function UploadForm({ onUpload, disabled }: { onUpload: (input: { title: string;
   );
 }
 
+/** いいねボタン。押すと いいね／取り消し */
+function LikeButton({ like, name, onToggle, big = false }: { like: LikeSummary; name: string; onToggle: () => Promise<void>; big?: boolean }) {
+  const [busy, setBusy] = useState(false);
+  return (
+    <button
+      type="button"
+      className={`like ${like.mine ? 'on' : ''} ${big ? 'big' : ''}`}
+      aria-pressed={like.mine}
+      aria-label={`${name} にいいね（${like.count}件）`}
+      title={like.mine ? 'いいねを取り消す' : 'いいね'}
+      disabled={busy}
+      onClick={async () => {
+        setBusy(true);
+        try {
+          await onToggle();
+        } finally {
+          setBusy(false);
+        }
+      }}
+    >
+      <span className="heart" aria-hidden="true">
+        {like.mine ? '♥' : '♡'}
+      </span>
+      {big && <span className="like-label">{like.mine ? 'いいね済み' : 'いいね'}</span>}
+      <span className="like-count">{like.count}</span>
+    </button>
+  );
+}
+
 function DesignDetail({
   design,
   no,
+  like,
+  onLike,
   comments,
   onBack,
   onPrev,
@@ -288,6 +378,8 @@ function DesignDetail({
 }: {
   design: Design;
   no: number;
+  like: LikeSummary;
+  onLike: () => Promise<void>;
   comments: Comment[];
   onBack: () => void;
   onPrev?: () => void;
@@ -353,6 +445,12 @@ function DesignDetail({
             </span>
             {shortName(design.uploadedBy)}・{formatTime(design.uploadedAt)}・{design.fileName}
           </p>
+          <div className="like-row">
+            <LikeButton like={like} name={design.title || design.fileName} onToggle={onLike} big />
+            <p className="like-users light">
+              {like.count === 0 ? 'この案が気に入ったら、いいねを押してください' : `いいねした人：${like.users.map(shortName).join('、')}`}
+            </p>
+          </div>
         </div>
         <div className="stage-tools">
           <div className="segmented" role="group" aria-label="表示の幅">
