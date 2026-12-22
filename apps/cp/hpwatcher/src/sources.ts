@@ -1,4 +1,5 @@
 // 新着を見る会社の一覧
+import { DAIEI_NEWS_URL, fetchDaiei } from './daiei';
 import { DAISEKI_PAGE_URL, fetchDaiseki } from './daiseki';
 import { fetchNews, NEWS_URL, type NewsResult } from './news';
 import { STORAGE_KEY } from './storage';
@@ -16,4 +17,5 @@ export type Source = {
 export const SOURCES: Source[] = [
   { key: 'midac', label: 'ミダック', siteName: '当社HP', listName: '新着情報', pageUrl: NEWS_URL, storageKey: STORAGE_KEY, load: fetchNews },
   { key: 'daiseki', label: 'ダイセキ', siteName: 'ダイセキHP', listName: 'ニュース', pageUrl: DAISEKI_PAGE_URL, storageKey: `${STORAGE_KEY}:daiseki`, load: fetchDaiseki },
+  { key: 'daiei', label: '大栄環境', siteName: '大栄環境HP', listName: 'ニュース', pageUrl: DAIEI_NEWS_URL, storageKey: `${STORAGE_KEY}:daiei`, load: fetchDaiei },
 ];
