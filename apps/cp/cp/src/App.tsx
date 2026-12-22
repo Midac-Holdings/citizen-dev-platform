@@ -120,7 +120,7 @@ export default function App({ download = saveFile }: { download?: (blob: Blob, f
       <p className="notice">PDF と読み取った内容は、このアプリには保存されません。ページを閉じる前に Excel に出力してください。</p>
       <header className="header">
         <a className="back" href="/">← ポータルに戻る</a>
-        <h1>✍️ 手書きOCRカンタンアプリ</h1>
+        <h1>✍️ マニフェスト読み・書きだし</h1>
         <p className="lead">手書きのマニフェスト（PDF）を AI が読み取り、Excel にします。PDF の1ページが、Excel の1シートになります。</p>
       </header>
       <main className="main">
