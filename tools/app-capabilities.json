@@ -9,5 +9,12 @@
   ],
   "cp-wnw": [
     "platform-api"
+  ],
+  "ac-ca": [
+    "file-storage"
+  ],
+  "cp-hpdesigngallery": [
+    "file-storage",
+    "html-preview"
   ]
 }

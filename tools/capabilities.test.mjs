@@ -38,18 +38,73 @@ describe('アプリごとの例外（ケイパビリティ）', () => {
     expect(scanSource("const r = await fetch(`/api/ai/cp-contract/extract`);", capabilitiesFor('cp-contract', aiCaps))).toEqual([]);
   });
 
-  it('静的 Web アプリ用は、全社員向けのページと API をテスト担当だけにする（ロール限定はそのまま）', async () => {
+  it('ファイル保存を許可されたアプリだけ、/api/files/<id> のルートと許可リストができる', async () => {
+    const { toFilesAllowlist } = await import('./manifests.mjs');
+    const list = [...apps, { dept: 'ac', app: 'ca', manifest: { ...manifest, access: ['ac_members'] } }];
+    const fileCaps = { ...caps, 'ac-ca': ['file-storage'] };
+    const { routes } = toSwaConfig(list, fileCaps);
+    expect(routes.find((r) => r.route === '/api/files/ac-ca*').allowedRoles).toEqual(['authenticated']);
+    expect(routes.find((r) => r.route === '/api/files/cp-tasukuri*')).toBeUndefined();
+    expect(routes.findIndex((r) => r.route === '/api/files/ac-ca*')).toBeLessThan(routes.findIndex((r) => r.route === '/*'));
+    expect(toFilesAllowlist(list, fileCaps)).toEqual({ 'ac-ca': ['ac_members'] });
+    expect(scanSource("const r = await fetch('/api/files/ac-ca', { method: 'POST' });", capabilitiesFor('ac-ca', fileCaps))).toEqual([]);
+    expect(scanSource("const r = await fetch('/api/files/ac-ca');", capabilitiesFor('ac-ca', caps))).not.toEqual([]);
+  });
+
+  it('静的 Web アプリ用は、全社員向けのページと API をテスト担当だけにし、ロール限定のアプリはテスト担当も開ける', async () => {
     const { restrictToTesters } = await import('./manifests.mjs');
-    const list = [...apps, { dept: 'cp', app: 'contract', manifest: { ...manifest, access: ['cp_contract'] } }];
-    const { routes } = restrictToTesters(toSwaConfig(list, { ...caps, 'cp-contract': ['ai-document'] }));
+    const list = [
+      ...apps,
+      { dept: 'cp', app: 'contract', manifest: { ...manifest, access: ['cp_contract'] } },
+      { dept: 'sgp', app: 'jinji', manifest: { ...manifest, access: ['sgp_members'], readFrom: ['www.midac.jp'] } },
+    ];
+    const { routes } = restrictToTesters(toSwaConfig(list, { ...caps, 'cp-contract': ['ai-document'], 'sgp-jinji': ['platform-api', 'file-storage'] }));
     const roles = (r) => routes.find((x) => x.route === r).allowedRoles;
     expect(roles('/*')).toEqual(['preview_tester']);
     expect(roles('/cp/tasukuri/*')).toEqual(['preview_tester']);
     expect(roles('/api/cp-tasukuri/*')).toEqual(['preview_tester']);
     expect(roles('/api/ai/cp-contract/*')).toEqual(['preview_tester']);
-    expect(roles('/cp/contract/*')).toEqual(['cp_contract']);
+    expect(roles('/cp/contract/*')).toEqual(['cp_contract', 'preview_tester']);
+    expect(roles('/sgp/jinji/*')).toEqual(['sgp_members', 'preview_tester']);
+    expect(roles('/api/sgp-jinji/*')).toEqual(['sgp_members', 'preview_tester']);
+    expect(roles('/api/read/sgp-jinji*')).toEqual(['sgp_members', 'preview_tester']);
+    expect(roles('/api/files/sgp-jinji*')).toEqual(['preview_tester']);
+    // 管理画面はテスト担当に開かない
     expect(roles('/admin*')).toEqual(['portal_admin']);
+    expect(roles('/assets/admin-*')).toEqual(['portal_admin']);
     expect(routes.flatMap((r) => r.allowedRoles ?? [])).not.toContain('authenticated');
+  });
+
+  it('HTML の表示を許可されたアプリだけ、viewer.html が隔離した CSP で配られ、アプリのページはそれを埋め込める', async () => {
+    const { VIEWER_CSP, restrictToTesters } = await import('./manifests.mjs');
+    const { findRoute } = await import('../appservice/routes.mjs');
+    const list = [...apps, { dept: 'cp', app: 'gallery', manifest }, { dept: 'sgp', app: 'view', manifest: { ...manifest, access: ['sgp_members'] } }];
+    const htmlCaps = { ...caps, 'cp-gallery': ['html-preview'], 'sgp-view': ['html-preview'] };
+    const config = toSwaConfig(list, htmlCaps);
+    // viewer.html：sandbox（別の出どころ）・通信なし・同じサイトからだけ埋め込める
+    const viewer = findRoute(config, '/cp/gallery/viewer.html');
+    expect(viewer.route).toBe('/cp/gallery/viewer.html');
+    expect(viewer.allowedRoles).toEqual(['authenticated']);
+    expect(viewer.headers['Content-Security-Policy']).toBe(VIEWER_CSP);
+    expect(VIEWER_CSP).toContain('sandbox allow-scripts allow-popups allow-popups-to-escape-sandbox');
+    // 画面全体を動かす・フォームを送る・別の出どころをやめる、は許さない
+    expect(VIEWER_CSP).not.toMatch(/allow-top-navigation|allow-forms|allow-modals/);
+    expect(VIEWER_CSP).not.toContain('allow-same-origin');
+    expect(VIEWER_CSP).toContain("default-src 'none'");
+    expect(VIEWER_CSP).not.toMatch(/connect-src|https?:/);
+    expect(VIEWER_CSP).toContain("frame-ancestors 'self'");
+    // アプリのページ：同じサイト内の埋め込みだけを許可。スクリプトは今までどおり 'self' のみ
+    const page = findRoute(config, '/cp/gallery/index.html');
+    expect(page.route).toBe('/cp/gallery/*');
+    expect(page.headers['Content-Security-Policy']).toContain("frame-src 'self'");
+    expect(page.headers['Content-Security-Policy']).toContain("script-src 'self';");
+    // 許可のないアプリには viewer.html のルートがない
+    expect(findRoute(config, '/bm/equipment/viewer.html').route).toBe('/bm/equipment/*');
+    expect(findRoute(config, '/bm/equipment/viewer.html').headers).toBeUndefined();
+    // 静的 Web アプリ（テスト担当）用
+    const swa = restrictToTesters(config);
+    expect(swa.routes.find((r) => r.route === '/cp/gallery/viewer.html').allowedRoles).toEqual(['preview_tester']);
+    expect(swa.routes.find((r) => r.route === '/sgp/view/viewer.html').allowedRoles).toEqual(['sgp_members', 'preview_tester']);
   });
 
   it('標準の CSP は変わらない（外部への送信は禁止のまま）', () => {

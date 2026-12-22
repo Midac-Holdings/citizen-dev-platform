@@ -28,6 +28,24 @@ export const CAPABILITIES = {
     connectSrc: [],
     frameSrc: [],
   },
+  // 基盤のファイル保存 API（/api/files/<部署コード>-<アプリ名>）で、アップしたファイルを Blob Storage に残す。
+  // アプリごとにコンテナができる（コンテナ名＝アプリの id）。保存先と権限は AI担当が管理する
+  'file-storage': {
+    allowRules: ['network'],
+    allowHosts: [],
+    connectSrc: [],
+    frameSrc: [],
+  },
+  // アップした HTML（デザイン案など）を、動き（スクリプト）も含めて表示する。
+  // 表示はアプリの viewer.html（/<部署コード>/<アプリ名>/viewer.html）の中だけで行い、viewer.html には
+  // 専用の CSP（VIEWER_CSP：sandbox で別の出どころとして隔離・通信は一切なし）を付ける。
+  // アプリのページには、同じサイト内（viewer.html）の埋め込みだけを許可する
+  'html-preview': {
+    allowRules: [],
+    allowHosts: [],
+    connectSrc: [],
+    frameSrc: ["'self'"],
+  },
 };
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
@@ -57,6 +75,8 @@ export function capabilitiesFor(appId, appCapabilities) {
     frameSrc: uniq(caps.flatMap((c) => c.frameSrc)),
     api: (appCapabilities[appId] ?? []).includes('platform-api'),
     ai: (appCapabilities[appId] ?? []).includes('ai-document'),
+    files: (appCapabilities[appId] ?? []).includes('file-storage'),
+    htmlPreview: (appCapabilities[appId] ?? []).includes('html-preview'),
   };
 }
 

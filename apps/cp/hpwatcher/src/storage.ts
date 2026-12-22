@@ -5,9 +5,9 @@ const MAX_IDS = 300;
 
 export type ReadState = { ids: string[]; checkedAt: string };
 
-export function loadRead(): ReadState | null {
+export function loadRead(key = STORAGE_KEY): ReadState | null {
   try {
-    const raw = localStorage.getItem(STORAGE_KEY);
+    const raw = localStorage.getItem(key);
     if (!raw) return null;
     const v = JSON.parse(raw);
     if (!Array.isArray(v?.ids) || typeof v?.checkedAt !== 'string') return null;
@@ -17,17 +17,17 @@ export function loadRead(): ReadState | null {
   }
 }
 
-export function saveRead(state: ReadState): void {
+export function saveRead(state: ReadState, key = STORAGE_KEY): void {
   try {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify({ ids: state.ids.slice(0, MAX_IDS), checkedAt: state.checkedAt }));
+    localStorage.setItem(key, JSON.stringify({ ids: state.ids.slice(0, MAX_IDS), checkedAt: state.checkedAt }));
   } catch {
     // 保存できない環境（プライベートモード等）では何もしない
   }
 }
 
-export function clearRead(): void {
+export function clearRead(key = STORAGE_KEY): void {
   try {
-    localStorage.removeItem(STORAGE_KEY);
+    localStorage.removeItem(key);
   } catch {
     // 何もしない
   }

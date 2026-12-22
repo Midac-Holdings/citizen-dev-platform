@@ -123,6 +123,16 @@ export function toAiAllowlist(apps, appCapabilities) {
   return map;
 }
 
+/** ファイル保存 API を使ってよいアプリと、使えるロール（tools/app-capabilities.json の file-storage と access） */
+export function toFilesAllowlist(apps, appCapabilities) {
+  const map = {};
+  for (const { dept, app, manifest } of apps) {
+    const id = `${dept}-${app}`;
+    if ((appCapabilities[id] ?? []).includes('file-storage')) map[id] = [...manifest.access];
+  }
+  return map;
+}
+
 export function toReadAllowlist(apps) {
   const map = {};
   for (const { dept, app, manifest } of apps) {
@@ -185,6 +195,29 @@ export function buildCsp({ connectSrc = [], frameSrc = [], frameAncestors = "'no
 
 export const CSP = buildCsp();
 
+/**
+ * html-preview を許可されたアプリの viewer.html 用の CSP。
+ * - sandbox allow-scripts：サイトとは別の出どころ（opaque origin）として動かす。
+ *   ログイン情報・ブラウザ内の保存データ・アプリの画面には触れられない
+ * - allow-popups allow-popups-to-escape-sandbox：案の中のリンク（https://…）を、クリックしたときに
+ *   新しいタブで、ふつうのページとして開けるようにする（この画面の中では、どこにも移動しない）
+ * - default-src 'none'：外部・社内を問わず、通信は一切できない（画像・フォントは data: のみ）
+ * - 埋め込めるのは同じサイトの画面からだけ（frame-ancestors 'self'）
+ */
+export const VIEWER_CSP = [
+  'sandbox allow-scripts allow-popups allow-popups-to-escape-sandbox',
+  "default-src 'none'",
+  "script-src 'self' 'unsafe-inline'",
+  "style-src 'self' 'unsafe-inline'",
+  'img-src data: blob:',
+  'font-src data:',
+  'media-src data: blob:',
+  "form-action 'none'",
+  "base-uri 'none'",
+  "object-src 'none'",
+  "frame-ancestors 'self'",
+].join('; ');
+
 /** ポータルの管理画面（/admin/）を開けるロール */
 export const ADMIN_ROLE = 'portal_admin';
 
@@ -195,6 +228,14 @@ export function toSwaConfig(apps, appCapabilities = {}) {
     const id = `${dept}-${app}`;
     const caps = capabilitiesFor(id, appCapabilities);
     const route = { route: `/${dept}/${app}/*`, allowedRoles: [...manifest.access] };
+    // HTML の表示（AI担当が許可したアプリだけ）：viewer.html だけを、隔離した CSP で配る（アプリのルートより先に置く）
+    if (caps.htmlPreview) {
+      appRoutes.push({
+        route: `/${dept}/${app}/viewer.html`,
+        allowedRoles: [...manifest.access],
+        headers: { 'Content-Security-Policy': VIEWER_CSP, 'X-Frame-Options': 'SAMEORIGIN' },
+      });
+    }
     if (caps.connectSrc.length || caps.frameSrc.length) {
       // 許可されたアプリだけ、通信先を追加した CSP に差し替える（サインイン用に同じサイト内の埋め込みも許可）
       route.headers = {
@@ -207,6 +248,8 @@ export function toSwaConfig(apps, appCapabilities = {}) {
     // AI 読み取り（AI担当が許可したアプリだけ）：入口ではログインだけを確認し、
     // 「そのアプリを使える人か」は API の中でロールを照合する（招待したロールが API のルートで効かない場合があるため）
     if (caps.ai) appRoutes.push({ route: `/api/ai/${id}/*`, allowedRoles: ['authenticated'] });
+    // ファイル保存（AI担当が許可したアプリだけ）：AI 読み取りと同じく、ロールの照合は API の中で行う
+    if (caps.files) appRoutes.push({ route: `/api/files/${id}*`, allowedRoles: ['authenticated'] });
     // 外部サイトの読み取り（申請不要・宣言制）：そのアプリを使える人だけが呼べる
     if (Array.isArray(manifest.readFrom) && manifest.readFrom.length) {
       appRoutes.push({ route: `/api/read/${id}*`, allowedRoles: [...manifest.access] });
@@ -244,16 +287,25 @@ export function toSwaConfig(apps, appCapabilities = {}) {
 export const TESTER_ROLE = 'preview_tester';
 
 /**
- * 静的 Web アプリ用に、全社員向け（authenticated）のページと API を、テスト担当だけにする。
- * 社員が使う入口は App Service（IP 制限＋社内のみ）。静的 Web アプリは PR のプレビュー専用。
- * ロール限定のアプリ（例：cp_contract）は、そのロールのまま（ロールは AI担当の招待でしか付かない）。
+ * 静的 Web アプリ（PR のプレビュー1）用に、アプリのページと API を、テスト担当（preview_tester）が開けるようにする。
+ * - 全社員向け（authenticated）のページ・API：テスト担当だけにする
+ * - 利用者を限るアプリ（例：sgp_members）のページ・API：そのロールの人に加えて、テスト担当も開ける
+ *   （アプリごとに招待し直さなくてよいように。プレビュー1には実データが入らない。
+ *    「限られた人しか開けないこと」は、プレビュー2（検証用）と本番の ROLE_MEMBERS で確認する）
+ * - 管理画面（portal_admin）はそのまま
+ * 社員が使う入口は App Service（IP 制限＋社内のみ）で、こちらは変えない。
  */
+const APP_ROUTE = /^\/(?!admin|assets\/)[a-z0-9-]+\/[a-z0-9-]+\/(\*|viewer\.html)$|^\/api\//;
+
 export function restrictToTesters(config, role = TESTER_ROLE) {
   return {
     ...config,
-    routes: config.routes.map((r) =>
-      r.allowedRoles?.includes('authenticated') ? { ...r, allowedRoles: r.allowedRoles.map((x) => (x === 'authenticated' ? role : x)) } : r,
-    ),
+    routes: config.routes.map((r) => {
+      if (!r.allowedRoles) return r;
+      if (r.allowedRoles.includes('authenticated')) return { ...r, allowedRoles: r.allowedRoles.map((x) => (x === 'authenticated' ? role : x)) };
+      if (APP_ROUTE.test(r.route) && !r.allowedRoles.includes(role)) return { ...r, allowedRoles: [...r.allowedRoles, role] };
+      return r;
+    }),
   };
 }
 
