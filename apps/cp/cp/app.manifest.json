@@ -1,0 +1,18 @@
+{
+  "name": "手書きOCRカンタンアプリ",
+  "description": "手書きの産業廃棄物マニフェスト（PDF）の文字を AI で読み取り、画面で確認・修正して Excel に出力します。PDF の1ページが Excel の1シートになります。",
+  "category": "サポート",
+  "icon": "✍️",
+  "color": "#1f8a4c",
+  "owner": "CP",
+  "status": "available",
+  "access": [
+    "authenticated"
+  ],
+  "request": {
+    "summary": "手書きのPDFファイルをいれると、文字をよみとってExcelに出力される",
+    "access": "全社員",
+    "currentWork": "OCRにかける手間",
+    "hoursPerMonth": 19
+  }
+}
