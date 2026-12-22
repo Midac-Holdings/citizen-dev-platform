@@ -25,10 +25,13 @@ const LINKS = {
   myPulls: 'https://github.com/Midac-Holdings/citizen-dev-platform/pulls/@me',
 };
 
-const DRAFT_KEY = 'portal.update.draft';
+const DRAFT_KEY = 'portal.update.draft.v2';
+/** 公開前のテストで保存された下書き。残っていると、サンプル（薄い字）の代わりに表示されるので消す */
+const OLD_DRAFT_KEY = 'portal.update.draft';
 
 function loadDraft(): UpdateRequest {
   try {
+    localStorage.removeItem(OLD_DRAFT_KEY);
     const raw = localStorage.getItem(DRAFT_KEY);
     if (!raw) return EMPTY_UPDATE;
     const d = { ...EMPTY_UPDATE, ...(JSON.parse(raw) as Partial<UpdateRequest>) };
@@ -230,17 +233,17 @@ export default function UpdatePage({ apps = portalApps }: { apps?: readonly AppE
 
           <label>
             ② 変える機能（どの画面・どの機能か）
-            <textarea rows={2} value={form.feature} onKeyDown={acceptSample('feature')} onChange={(e) => update('feature', e.target.value)} placeholder="例：予約一覧の画面" />
+            <textarea rows={2} value={form.feature} onKeyDown={acceptSample('feature')} onChange={(e) => update('feature', e.target.value)} placeholder="例：備品申請のトップページに「自分が承認するもの」の欄を追加" />
           </label>
           {field('feature')}
           <label>
             ② どう変えたいか
-            <textarea rows={3} value={form.change} onKeyDown={acceptSample('change')} onChange={(e) => update('change', e.target.value)} placeholder="例：週ごとの表示に切り替えられるようにし、予約者の部署で絞り込めるようにする" />
+            <textarea rows={3} value={form.change} onKeyDown={acceptSample('change')} onChange={(e) => update('change', e.target.value)} placeholder="例：自分に承認権限がある申請が一覧に出て、申請内容を見て、承認・差し戻し（理由欄）・却下ができるようにする" />
           </label>
           {field('change')}
           <label>
             変える理由・今困っていること（任意）
-            <textarea rows={2} value={form.reason} onKeyDown={acceptSample('reason')} onChange={(e) => update('reason', e.target.value)} placeholder="例：1日ずつしか見られず、1週間の空きを確かめるのに何度も画面を切り替えている" />
+            <textarea rows={2} value={form.reason} onKeyDown={acceptSample('reason')} onChange={(e) => update('reason', e.target.value)} placeholder="例：「自分が申請中」の欄しかなく、承認する人が、自分あての申請に気づきにくい" />
           </label>
 
           <fieldset>
@@ -290,7 +293,7 @@ export default function UpdatePage({ apps = portalApps }: { apps?: readonly AppE
 
           <label>
             ④ 期待効果（楽になる業務・減る手間）
-            <textarea rows={2} value={form.effect} onKeyDown={acceptSample('effect')} onChange={(e) => update('effect', e.target.value)} placeholder="例：週の空き状況の確認と、部署ごとの予約の集計が不要になる" />
+            <textarea rows={2} value={form.effect} onKeyDown={acceptSample('effect')} onChange={(e) => update('effect', e.target.value)} placeholder="例：申請から承認までがアプリの中で済み（ワークフロー化）、承認の確認の手間が減る" />
           </label>
           {field('effect')}
           <label>

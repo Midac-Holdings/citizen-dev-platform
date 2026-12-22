@@ -100,7 +100,7 @@ describe('アップデートのページ', () => {
     const change = screen.getByRole('textbox', { name: /どう変えたいか/ });
     expect(change).toHaveValue('');
     for (const [box, value] of [
-      [screen.getByRole('textbox', { name: /変える機能/ }), '予約一覧の画面'],
+      [screen.getByRole('textbox', { name: /変える機能/ }), '備品申請のトップページに「自分が承認するもの」の欄を追加'],
       [screen.getByRole('spinbutton', { name: /削減が期待される時間/ }), 3],
     ] as const) {
       await user.click(box);
@@ -119,5 +119,15 @@ describe('アップデートのページ', () => {
     await user.click(members);
     await user.tab();
     expect(members).toHaveValue('');
+  });
+
+  it('公開前のテストで保存された下書きは出さず、サンプルを薄い字で出す', () => {
+    localStorage.setItem('portal.update.draft', JSON.stringify({ feature: '古い下書き', hoursPerMonth: '3' }));
+    render(<UpdatePage apps={fixtureApps} />);
+    const box = screen.getByRole('textbox', { name: /変える機能/ });
+    expect(box).toHaveValue('');
+    expect(box).toHaveAttribute('placeholder', expect.stringMatching(/^例：/));
+    expect(screen.queryByText(/前回の入力の続き/)).not.toBeInTheDocument();
+    expect(localStorage.getItem('portal.update.draft')).toBeNull();
   });
 });
