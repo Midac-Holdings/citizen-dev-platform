@@ -6,7 +6,7 @@ export default defineConfig({
   plugins: [react()],
   build: {
     rollupOptions: {
-      // トップ（アプリ一覧）、「アプリを作る」、「アプリをアップデートする」、「アプリを申請する」、管理画面の5ページ
+      // トップ（アプリ一覧）、「アプリを作る」、「既存アプリをアップデートする」、「アプリを申請する」、管理画面の5ページ
       input: {
         main: resolve(import.meta.dirname, 'index.html'),
         create: resolve(import.meta.dirname, 'create/index.html'),

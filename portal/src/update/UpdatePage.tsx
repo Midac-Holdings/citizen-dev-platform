@@ -16,6 +16,7 @@ import {
 import { parseMembers, type AccessOption } from '../create/requirements';
 import { BrandBar } from '../components/BrandBar';
 import { portalApps, type AppEntry } from '../data/apps';
+import { acceptSampleWith } from '../lib/sampleInput';
 import { loadSettings, mailtoUrl, outlookComposeUrl } from '../lib/settings';
 
 const LINKS = {
@@ -85,6 +86,10 @@ export default function UpdatePage({ apps = portalApps }: { apps?: readonly AppE
     apply({ ...form, [key]: value });
   }
 
+  /** 空欄で Tab キーを押すと、例をそのまま入れる（メールアドレスの欄は、架空の例が入ると困るので除く） */
+  const acceptSample = (key: 'appName' | 'dept' | 'slug' | 'feature' | 'change' | 'reason' | 'accessDetail' | 'effect' | 'hoursPerMonth') =>
+    acceptSampleWith((s) => update(key, s));
+
   /** 対象アプリを選ぶ（一覧のアプリなら、名前・部署コード・英字名を自動で入れる） */
   function selectTarget(target: string) {
     const found = choices.find((c) => c.app.id === target);
@@ -146,7 +151,7 @@ export default function UpdatePage({ apps = portalApps }: { apps?: readonly AppE
       <header className="hero">
         <div className="hero__inner">
           <a className="hero__back" href="/">← アプリ一覧に戻る</a>
-          <h1 className="hero__title">↻ アプリをアップデートする</h1>
+          <h1 className="hero__title">↻ 既存アプリをアップデートする</h1>
           <p className="hero__lead">公開中のアプリに機能を足したり、使い勝手を直したりする申請ができます。</p>
         </div>
       </header>
@@ -175,6 +180,7 @@ export default function UpdatePage({ apps = portalApps }: { apps?: readonly AppE
             </div>
           )}
 
+          <p className="hint">ヒント：空欄で <kbd>Tab</kbd> キーを押すと、薄い字の例がそのまま入ります（そこから書き直せます。もう一度 <kbd>Tab</kbd> で次の欄へ）。</p>
           <label>
             ① アップデートするアプリ
             <select value={form.target} onChange={(e) => selectTarget(e.target.value)}>
@@ -192,17 +198,17 @@ export default function UpdatePage({ apps = portalApps }: { apps?: readonly AppE
             <>
               <label>
                 アプリ名
-                <input value={form.appName} onChange={(e) => update('appName', e.target.value)} placeholder="例：会議室予約" />
+                <input value={form.appName} onKeyDown={acceptSample('appName')} onChange={(e) => update('appName', e.target.value)} placeholder="例：会議室予約" />
               </label>
               {field('appName')}
               <div className="two">
                 <label>
                   部署コード（URL の1つ目）
-                  <input value={form.dept} onChange={(e) => update('dept', e.target.value.trim().toLowerCase())} placeholder="例：bm" />
+                  <input value={form.dept} onKeyDown={acceptSample('dept')} onChange={(e) => update('dept', e.target.value.trim().toLowerCase())} placeholder="例：bm" />
                 </label>
                 <label>
                   アプリの英字名（URL の2つ目）
-                  <input value={form.slug} onChange={(e) => update('slug', e.target.value.trim().toLowerCase())} placeholder="例：meeting-room" />
+                  <input value={form.slug} onKeyDown={acceptSample('slug')} onChange={(e) => update('slug', e.target.value.trim().toLowerCase())} placeholder="例：meeting-room" />
                 </label>
               </div>
               {field('dept')}
@@ -224,17 +230,17 @@ export default function UpdatePage({ apps = portalApps }: { apps?: readonly AppE
 
           <label>
             ② 変える機能（どの画面・どの機能か）
-            <textarea rows={2} value={form.feature} onChange={(e) => update('feature', e.target.value)} placeholder="例：予約一覧の画面" />
+            <textarea rows={2} value={form.feature} onKeyDown={acceptSample('feature')} onChange={(e) => update('feature', e.target.value)} placeholder="例：予約一覧の画面" />
           </label>
           {field('feature')}
           <label>
             ② どう変えたいか
-            <textarea rows={3} value={form.change} onChange={(e) => update('change', e.target.value)} placeholder="例：週ごとの表示に切り替えられるようにし、予約者の部署で絞り込めるようにする" />
+            <textarea rows={3} value={form.change} onKeyDown={acceptSample('change')} onChange={(e) => update('change', e.target.value)} placeholder="例：週ごとの表示に切り替えられるようにし、予約者の部署で絞り込めるようにする" />
           </label>
           {field('change')}
           <label>
             変える理由・今困っていること（任意）
-            <textarea rows={2} value={form.reason} onChange={(e) => update('reason', e.target.value)} placeholder="例：1日ずつしか見られず、1週間の空きを確かめるのに何度も画面を切り替えている" />
+            <textarea rows={2} value={form.reason} onKeyDown={acceptSample('reason')} onChange={(e) => update('reason', e.target.value)} placeholder="例：1日ずつしか見られず、1週間の空きを確かめるのに何度も画面を切り替えている" />
           </label>
 
           <fieldset>
@@ -264,7 +270,7 @@ export default function UpdatePage({ apps = portalApps }: { apps?: readonly AppE
                   <>
                     <label>
                       対象（部署名・グループ・役職など）
-                      <input value={form.accessDetail} onChange={(e) => update('accessDetail', e.target.value)} placeholder="例：BM部の全員" />
+                      <input value={form.accessDetail} onKeyDown={acceptSample('accessDetail')} onChange={(e) => update('accessDetail', e.target.value)} placeholder="例：BM部の全員" />
                     </label>
                     {field('accessDetail')}
                     <label>
@@ -284,12 +290,12 @@ export default function UpdatePage({ apps = portalApps }: { apps?: readonly AppE
 
           <label>
             ④ 期待効果（楽になる業務・減る手間）
-            <textarea rows={2} value={form.effect} onChange={(e) => update('effect', e.target.value)} placeholder="例：週の空き状況の確認と、部署ごとの予約の集計が不要になる" />
+            <textarea rows={2} value={form.effect} onKeyDown={acceptSample('effect')} onChange={(e) => update('effect', e.target.value)} placeholder="例：週の空き状況の確認と、部署ごとの予約の集計が不要になる" />
           </label>
           {field('effect')}
           <label>
             ⑤ アップデートで新たに削減が期待される時間（時間/月）
-            <input type="number" min={0} step={0.5} inputMode="decimal" value={form.hoursPerMonth} onChange={(e) => update('hoursPerMonth', e.target.value)} placeholder="例：3" />
+            <input type="number" min={0} step={0.5} inputMode="decimal" value={form.hoursPerMonth} onKeyDown={acceptSample('hoursPerMonth')} onChange={(e) => update('hoursPerMonth', e.target.value)} placeholder="例：3" />
           </label>
           <p className="hint">今のアプリで減っている時間に、上乗せされる分を書いてください。</p>
           {field('hoursPerMonth')}

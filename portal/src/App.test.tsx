@@ -95,9 +95,9 @@ describe('アプリを作る', () => {
     expect(await screen.findByRole('link', { name: '＋ アプリを作る' })).toHaveAttribute('href', '/create/');
   });
 
-  it('トップに「↻ アプリをアップデートする」ボタンがある', async () => {
+  it('トップに「↻ 既存アプリをアップデートする」ボタンがある', async () => {
     render(<App apps={fixtureApps} loadViewer={swa(['authenticated'])} />);
-    expect(await screen.findByRole('link', { name: '↻ アプリをアップデートする' })).toHaveAttribute('href', '/update/');
+    expect(await screen.findByRole('link', { name: '↻ 既存アプリをアップデートする' })).toHaveAttribute('href', '/update/');
   });
 });
 

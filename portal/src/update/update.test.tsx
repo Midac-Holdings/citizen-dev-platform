@@ -93,4 +93,31 @@ describe('アップデートのページ', () => {
     expect(request).toContain('【不具合の修正】予約の取消：取消すると一覧から消えるようにする');
     expect(screen.queryByRole('region', { name: 'AI担当への連絡' })).not.toBeInTheDocument();
   });
+
+  it('空欄で Tab を押すと例が入り、入力済みの欄とメールアドレスの欄には入らない', async () => {
+    const user = userEvent.setup();
+    render(<UpdatePage apps={fixtureApps} />);
+    const change = screen.getByRole('textbox', { name: /どう変えたいか/ });
+    expect(change).toHaveValue('');
+    for (const [box, value] of [
+      [screen.getByRole('textbox', { name: /変える機能/ }), '予約一覧の画面'],
+      [screen.getByRole('spinbutton', { name: /削減が期待される時間/ }), 3],
+    ] as const) {
+      await user.click(box);
+      await user.tab();
+      expect(box).toHaveValue(value);
+      expect(box).toHaveFocus();
+      await user.tab();
+      expect(box).not.toHaveFocus();
+    }
+    await user.type(change, '自分で書いた文');
+    await user.tab();
+    expect(change).toHaveValue('自分で書いた文');
+    await user.click(screen.getByRole('radio', { name: '変える' }));
+    await user.click(screen.getByRole('radio', { name: '特定メンバー' }));
+    const members = screen.getByRole('textbox', { name: /メールアドレス/ });
+    await user.click(members);
+    await user.tab();
+    expect(members).toHaveValue('');
+  });
 });

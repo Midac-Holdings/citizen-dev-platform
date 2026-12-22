@@ -38,7 +38,11 @@ function mockFetch(info: PrInfo, post: { status: number; body: unknown } = { sta
 }
 
 async function fillAll(user: ReturnType<typeof userEvent.setup>) {
-  await user.type(screen.getByLabelText(/テストした部署・役割/), 'BM部 予約担当');
+  // 空欄で Tab キーを押すと、例がそのまま入る
+  const deptRole = screen.getByLabelText(/テストした部署・役割/);
+  await user.click(deptRole);
+  await user.tab();
+  expect(deptRole).toHaveValue('BM部 予約担当');
   await user.type(screen.getByLabelText('確認した内容'), '予約・取消ができること');
   for (const name of [
     '部内テストを実施し、問題がないことを確認した',
