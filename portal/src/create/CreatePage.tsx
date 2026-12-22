@@ -1,4 +1,4 @@
-import { useState, type FormEvent, type KeyboardEvent } from 'react';
+import { useState, type FormEvent } from 'react';
 import {
   ACCESS_OPTIONS,
   EMPTY,
@@ -19,6 +19,7 @@ import {
   type WebMethod,
 } from './requirements';
 import { BrandBar } from '../components/BrandBar';
+import { acceptSampleWith } from '../lib/sampleInput';
 import { loadSettings, mailtoUrl, outlookComposeUrl } from '../lib/settings';
 
 const LINKS = {
@@ -44,11 +45,6 @@ function saveDraft(r: Requirements) {
   } catch {
     // 保存できなくても入力は続けられる
   }
-}
-
-/** 入力欄の例（placeholder）から、そのまま入れられる文を取り出す（先頭の「例：」を外す） */
-export function sampleOf(placeholder: string): string {
-  return placeholder.replace(/^例：/, '').trim();
 }
 
 /** 例をそのまま入れられる欄（メールアドレス・URL の欄は、架空の例が入ると困るので除く） */
@@ -84,16 +80,8 @@ export default function CreatePage() {
     setNoticeCopied(false);
   }
 
-  /** 空欄で Tab キーを押すと、例をそのまま入れる（カーソルはその欄に残る。もう一度 Tab で次へ） */
-  const acceptSample = (key: SampleField) => (e: KeyboardEvent<HTMLInputElement | HTMLTextAreaElement>) => {
-    if (e.key !== 'Tab' || e.shiftKey || e.altKey || e.ctrlKey || e.metaKey || e.nativeEvent.isComposing) return;
-    const el = e.currentTarget;
-    if (el.value !== '') return;
-    const sample = sampleOf(el.placeholder);
-    if (!sample) return;
-    e.preventDefault();
-    update(key, key === 'dept' || key === 'slug' ? sample.toLowerCase() : sample);
-  };
+  /** 空欄で Tab キーを押すと、例をそのまま入れる */
+  const acceptSample = (key: SampleField) => acceptSampleWith((s) => update(key, key === 'dept' || key === 'slug' ? s.toLowerCase() : s));
 
   /** 入力をすべて消して、新しく書き始める（保存していた下書きも消す） */
   function clearAll() {

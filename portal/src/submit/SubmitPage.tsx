@@ -1,5 +1,6 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import { BrandBar } from '../components/BrandBar';
+import { acceptSampleWith } from '../lib/sampleInput';
 
 /** GET /api/pr-submit/{番号} の結果 */
 export interface PrInfo {
@@ -213,13 +214,14 @@ export default function SubmitPage() {
             ) : (
               <form className="create-card" aria-label="部内テストと申請" onSubmit={submit} noValidate>
                 <h2>部内テストの結果</h2>
+                <p className="hint">ヒント：空欄で <kbd>Tab</kbd> キーを押すと、薄い字の例がそのまま入ります。必ず、実際にテストした内容に書き直してください。</p>
                 <label>
                   テストした部署・役割（個人名ではなく、部署名・役割）
-                  <input value={form.deptRole} onChange={(e) => set('deptRole', e.target.value)} placeholder="例：BM部 予約担当" />
+                  <input value={form.deptRole} onKeyDown={acceptSampleWith((s) => set('deptRole', s))} onChange={(e) => set('deptRole', e.target.value)} placeholder="例：BM部 予約担当" />
                 </label>
                 <label>
                   確認した内容
-                  <textarea rows={3} value={form.checked} onChange={(e) => set('checked', e.target.value)} placeholder="例：予約・取消ができること、スマートフォンで見られること" />
+                  <textarea rows={3} value={form.checked} onKeyDown={acceptSampleWith((s) => set('checked', s))} onChange={(e) => set('checked', e.target.value)} placeholder="例：予約・取消ができること、スマートフォンで見られること" />
                 </label>
                 <label className="check">
                   <input type="checkbox" checked={form.tested} onChange={(e) => set('tested', e.target.checked)} />

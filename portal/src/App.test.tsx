@@ -94,6 +94,11 @@ describe('アプリを作る', () => {
     render(<App apps={fixtureApps} loadViewer={swa(['authenticated'])} />);
     expect(await screen.findByRole('link', { name: '＋ アプリを作る' })).toHaveAttribute('href', '/create/');
   });
+
+  it('トップに「↻ 既存アプリをアップデートする」ボタンがある', async () => {
+    render(<App apps={fixtureApps} loadViewer={swa(['authenticated'])} />);
+    expect(await screen.findByRole('link', { name: '↻ 既存アプリをアップデートする' })).toHaveAttribute('href', '/update/');
+  });
 });
 
 describe('管理画面へのリンク', () => {
