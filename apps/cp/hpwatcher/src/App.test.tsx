@@ -2,7 +2,7 @@ import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it } from 'vitest';
 import App from './App';
-import { BASE_ENTRIES, fakeFetch, newsHtml } from './fixture';
+import { BASE_ENTRIES, DAISEKI_ENTRIES, daisekiJson, fakeFetch, newsHtml } from './fixture';
 import { loadRead, saveRead } from './storage';
 
 const now = () => new Date('2026-11-18T01:00:00Z');
@@ -94,5 +94,30 @@ describe('App', () => {
     render(<App fetchFn={fakeFetch(newsHtml())} now={now} />);
     await check();
     expect(screen.getByText(/メール通知は、まだ利用できません/)).toBeInTheDocument();
+  });
+
+  it('ダイセキに切り替えて確認でき、既読は会社ごとに分かれ、戻っても一覧が残る', async () => {
+    let body = newsHtml();
+    const f = fakeFetch(() => body);
+    render(<App fetchFn={f} now={now} />);
+    await check();
+    await screen.findByRole('link', { name: '展示会出展のお知らせ' });
+
+    await userEvent.click(screen.getByRole('button', { name: 'ダイセキ' }));
+    expect(f.calls).toHaveLength(1); // 切り替えただけでは読み込まない
+    expect(screen.queryByRole('link', { name: '展示会出展のお知らせ' })).not.toBeInTheDocument();
+    body = daisekiJson();
+    await check();
+    await screen.findByRole('link', { name: '第２四半期決算短信' });
+    body = daisekiJson([{ title: '新しいニュース', date: '2026/12/09 13:00:00', code: '14' }, ...DAISEKI_ENTRIES]);
+    await check();
+    const li = (await screen.findByText('新しいニュース')).closest('li')!;
+    expect(within(li).getByText('新着')).toBeInTheDocument();
+    expect(loadRead('cp-hpwatcher:read:daiseki')?.ids).toHaveLength(2);
+    expect(loadRead()?.ids).toHaveLength(3);
+
+    await userEvent.click(screen.getByRole('button', { name: 'ミダック' }));
+    expect(screen.getByRole('link', { name: '展示会出展のお知らせ' })).toBeInTheDocument();
+    expect(f.calls).toHaveLength(3);
   });
 });

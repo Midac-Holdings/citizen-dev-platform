@@ -1,6 +1,6 @@
 {
   "name": "MidacHP 新着ウォッチャー",
-  "description": "当社HPの新着情報を一覧表示し、まだ見ていない記事に「新着」を付けます。既読はこのブラウザ内に保存します。",
+  "description": "当社とダイセキのHPの新着情報を一覧表示し、まだ見ていない記事に「新着」を付けます。既読はこのブラウザ内に保存します。",
   "category": "お知らせ・情報",
   "icon": "📰",
   "color": "#1f8a4c",
@@ -10,12 +10,14 @@
     "authenticated"
   ],
   "request": {
-    "summary": "当社（㈱ミダックホールディングス）のHPの新着をすぐにみたい。新着のURLは以下。 https://www.midac.jp/news/ ",
+    "summary": "当社（㈱ミダックホールディングス）のHPの新着をすぐにみたい。新着のURLは以下。 https://www.midac.jp/news/ ダイセキのHPの更新情報も出す。",
     "access": "全社員",
     "currentWork": "新着情報をみのがさない",
     "hoursPerMonth": 0.1
   },
   "readFrom": [
-    "www.midac.jp"
+    "www.midac.jp",
+    "www.daiseki.co.jp",
+    "www.xj-storage.jp"
   ]
 }

@@ -46,3 +46,9 @@ button.link { background: none; color: var(--muted); text-decoration: underline;
 .cat { background: #e3f3ea; color: var(--green); border-radius: 999px; padding: 0 8px; }
 .badge { background: #e8590c; color: #fff; border-radius: 999px; padding: 0 8px; font-weight: 700; }
 .help { margin: 0; padding-left: 1.2em; display: grid; gap: 4px; }
+.news .title { font-weight: 600; overflow-wrap: anywhere; }
+.switch { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.switch button { background: #e3f3ea; color: var(--green); }
+.switch button[aria-pressed='true'] { background: var(--green); color: #fff; }
+.panel { display: grid; gap: 16px; }
+.panel[hidden] { display: none; }
