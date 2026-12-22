@@ -7,6 +7,9 @@
   "cp-contract": [
     "ai-document"
   ],
+  "cp-cp": [
+    "ai-document"
+  ],
   "cp-wnw": [
     "platform-api"
   ],
