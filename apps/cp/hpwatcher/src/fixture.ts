@@ -46,3 +46,21 @@ export const daisekiJson = (entries: DaisekiEntry[] = DAISEKI_ENTRIES) =>
       files: e.url ? [{ type: e.type ?? 'PDF-GENERAL', url: e.url }] : [],
     })),
   });
+
+// テスト用：大栄環境のニュース一覧（www.dinsgr.co.jp/news/）と同じ形の HTML
+export type DaieiEntry = { title: string; date: string; category?: string; url?: string };
+
+export const DAIEI_ENTRIES: DaieiEntry[] = [
+  { title: '包括連携協定締結のお知らせ', date: '2026/12/11', category: 'INAC神戸', url: 'https://www.dinsgr.co.jp/news/news_no811/index' },
+  { title: '環境セミナー開催のお知らせ', date: '2026/12/2', url: 'https://www.dinsgr.co.jp/news/news_no799/' },
+  { title: '休業日のお知らせ', date: '2026/03/02', url: 'https://www.dinsgr.co.jp/news/pdf/release20260302.pdf' },
+];
+
+export const daieiHtml = (entries: DaieiEntry[] = DAIEI_ENTRIES) =>
+  `<div class="newsList">${entries
+    .map(
+      (e) =>
+        `<dl>\n<dt>${e.date}<span class="news">${e.category ?? 'お知らせ'}</span></dt>\n<dd>\n` +
+        `${e.url ? `<a href="${e.url}">${e.title}</a>` : e.title}</dd>\n</dl>`,
+    )
+    .join('')}</div>`;

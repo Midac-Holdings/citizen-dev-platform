@@ -2,7 +2,7 @@ import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it } from 'vitest';
 import App from './App';
-import { BASE_ENTRIES, DAISEKI_ENTRIES, daisekiJson, fakeFetch, newsHtml } from './fixture';
+import { BASE_ENTRIES, DAIEI_ENTRIES, DAISEKI_ENTRIES, daieiHtml, daisekiJson, fakeFetch, newsHtml } from './fixture';
 import { loadRead, saveRead } from './storage';
 
 const now = () => new Date('2026-11-18T01:00:00Z');
@@ -119,5 +119,26 @@ describe('App', () => {
     await userEvent.click(screen.getByRole('button', { name: 'ミダック' }));
     expect(screen.getByRole('link', { name: '展示会出展のお知らせ' })).toBeInTheDocument();
     expect(f.calls).toHaveLength(3);
+  });
+
+  it('大栄環境のタブで確認でき、今までの2社の既読の記録は変わらない', async () => {
+    const midac = { ids: ['/news/20261116_0350.html'], checkedAt: '2026-11-17T00:00:00.000Z' };
+    const daiseki = { ids: ['https://www.xj-storage.jp/x/c.pdf'], checkedAt: '2026-11-17T00:00:00.000Z' };
+    saveRead(midac);
+    saveRead(daiseki, 'cp-hpwatcher:read:daiseki');
+    let body = daieiHtml();
+    render(<App fetchFn={fakeFetch(() => body)} now={now} />);
+    await userEvent.click(screen.getByRole('button', { name: '大栄環境' }));
+    await check();
+    await screen.findByRole('link', { name: '環境セミナー開催のお知らせ' });
+    expect(screen.queryByText('新着', { selector: '.badge' })).not.toBeInTheDocument();
+    body = daieiHtml([{ title: '新しいニュース', date: '2026/12/21', url: '/news/news_no813/index' }, ...DAIEI_ENTRIES]);
+    await check();
+    const link = await screen.findByRole('link', { name: '新しいニュース' });
+    expect(link).toHaveAttribute('href', 'https://www.dinsgr.co.jp/news/news_no813/index');
+    expect(within(link.closest('li')!).getByText('新着')).toBeInTheDocument();
+    expect(loadRead('cp-hpwatcher:read:daiei')?.ids).toHaveLength(3);
+    expect(loadRead()).toEqual(midac);
+    expect(loadRead('cp-hpwatcher:read:daiseki')).toEqual(daiseki);
   });
 });
