@@ -1,7 +1,7 @@
 import { PDFDocument } from 'pdf-lib';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { exportFileName, toRows, toXlsxBlob } from './excel';
-import { API_PATH, MAX_PAGE_BYTES, extractPage } from './extract';
+import { extractPage } from './extract';
 import { FIELDS, toValues } from './fields';
 import { MAX_PAGES, checkFile, splitPages } from './pdf';
 
@@ -45,21 +45,13 @@ describe('PDF', () => {
   });
 });
 
-describe('読み取り', () => {
-  it('項目と PDF を送り、結果を受け取る', async () => {
-    const f = vi.fn(async (_url: string, _init: RequestInit) => new Response(JSON.stringify({ values: { kofu_no: '012', x: 'y' }, note: 'n' })));
+describe('読み取り（見本版）', () => {
+  it('どこにも通信せず、すべての項目に「見本」と付けて返す', async () => {
+    const f = vi.fn();
     vi.stubGlobal('fetch', f);
-    const r = await extractPage(new TextEncoder().encode('%PDF-'), 'a.pdf');
-    expect(r).toEqual({ values: toValues({ kofu_no: '012' }), note: 'n' });
-    expect(f.mock.calls[0][0]).toBe(API_PATH);
-    expect(JSON.parse(String(f.mock.calls[0][1].body)).file).toEqual({ name: 'a.pdf', type: 'application/pdf', data: btoa('%PDF-') });
-  });
-  it('失敗の理由を伝える', async () => {
-    vi.stubGlobal('fetch', async () => new Response(JSON.stringify({ error: '許可がありません' }), { status: 403 }));
-    await expect(extractPage(new Uint8Array(1), 'a.pdf')).rejects.toThrow('許可がありません');
-    vi.stubGlobal('fetch', async () => new Response('<html>', { status: 502 }));
-    await expect(extractPage(new Uint8Array(1), 'a.pdf')).rejects.toThrow('502');
-    await expect(extractPage(new Uint8Array(MAX_PAGE_BYTES + 1), 'a.pdf')).rejects.toThrow('8MB');
+    const { values } = await extractPage(new Uint8Array(1), 'a.pdf');
+    for (const field of FIELDS) expect(values[field.key]).toMatch(/^【見本】/);
+    expect(f).not.toHaveBeenCalled();
   });
 });
 
@@ -74,5 +66,5 @@ describe('Excel', () => {
     const blob = await toXlsxBlob([{ page: 1, values: toValues() }, { page: 2, values: null }]);
     expect(String.fromCharCode(...new Uint8Array(await blob.arrayBuffer()).subarray(0, 2))).toBe('PK');
   });
-  it('元の PDF の名前を使う', () => expect(exportFileName('12月分.PDF')).toBe('12月分_読み取り.xlsx'));
+  it('元の PDF の名前を使う', () => expect(exportFileName('12月分.PDF')).toBe('12月分_見本.xlsx'));
 });

@@ -117,6 +117,7 @@ export default function App({ download = saveFile }: { download?: (blob: Blob, f
 
   return (
     <div className="page">
+      <p className="notice">【見本版】まだ文字は読み取りません。どの PDF を選んでも、決まった見本の内容が出ます。</p>
       <p className="notice">PDF と読み取った内容は、このアプリには保存されません。ページを閉じる前に Excel に出力してください。</p>
       <header className="header">
         <a className="back" href="/">← ポータルに戻る</a>
@@ -137,7 +138,7 @@ export default function App({ download = saveFile }: { download?: (blob: Blob, f
           <p role="status" className="muted">
             {pages.length > 0 && `${pages.length}ページ中 ${finished}ページが終わりました${failed ? `（失敗 ${failed}ページ）` : ''}。`}
           </p>
-          <p className="muted small">1ページに10〜40秒かかります。PDF は社内の AI（Azure OpenAI）にだけ送られます。</p>
+          <p className="muted small">見本版では、選んだ PDF はどこにも送られません。</p>
         </section>
 
         {pages.length > 0 && (
