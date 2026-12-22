@@ -3,7 +3,7 @@
 
 export const NEWS_URL = 'https://www.midac.jp/news/';
 export const READ_API = '/api/read/cp-hpwatcher';
-const MAX_ITEMS = 50;
+export const MAX_ITEMS = 50;
 
 export type NewsItem = {
   id: string;
@@ -13,7 +13,7 @@ export type NewsItem = {
   url: string;
 };
 
-const squash = (s: string | null | undefined) => (s ?? '').replace(/\s+/g, ' ').trim();
+export const squash = (s: string | null | undefined) => (s ?? '').replace(/\s+/g, ' ').trim();
 
 /** 新着情報一覧の HTML（ul.u-listNews > li）から、日付・種類・タイトル・リンクを取り出す */
 export function parseNews(html: string, base: string = NEWS_URL): NewsItem[] {
@@ -52,11 +52,11 @@ export function parseNews(html: string, base: string = NEWS_URL): NewsItem[] {
 
 export type NewsResult = { items: NewsItem[]; fetchedAt: string };
 
-/** 基盤の読み取り API で新着情報ページを読み、一覧にする */
-export async function fetchNews(fetchFn: typeof fetch = fetch): Promise<NewsResult> {
+/** 基盤の読み取り API で url を読み、parse で一覧にする */
+export async function readNews(fetchFn: typeof fetch, url: string, parse: (body: string) => NewsItem[]): Promise<NewsResult> {
   let res: Response;
   try {
-    res = await fetchFn(`${READ_API}?url=${encodeURIComponent(NEWS_URL)}`);
+    res = await fetchFn(`${READ_API}?url=${encodeURIComponent(url)}`);
   } catch {
     throw new Error('読み取りに失敗しました。通信状況を確認して、もう一度お試しください。');
   }
@@ -70,11 +70,14 @@ export async function fetchNews(fetchFn: typeof fetch = fetch): Promise<NewsResu
     throw new Error(data.error ?? `読み取りに失敗しました（HTTP ${res.status}）。`);
   }
   if (typeof data.status === 'number' && data.status >= 400) {
-    throw new Error(`会社HPがエラーを返しました（HTTP ${data.status}）。`);
+    throw new Error(`読み取り先のサイトがエラーを返しました（HTTP ${data.status}）。`);
   }
-  const items = parseNews(data.body);
+  const items = parse(data.body);
   if (items.length === 0) {
     throw new Error('新着情報を読み取れませんでした（HPの形式が変わった可能性があります）。');
   }
   return { items, fetchedAt: data.fetchedAt ?? new Date().toISOString() };
 }
+
+/** 当社HPの新着情報を読む */
+export const fetchNews = (fetchFn: typeof fetch = fetch): Promise<NewsResult> => readNews(fetchFn, NEWS_URL, parseNews);

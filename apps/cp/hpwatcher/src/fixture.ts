@@ -27,3 +27,22 @@ export const fakeFetch = (html: string | (() => string)) => {
   }) as typeof fetch;
   return Object.assign(fn, { calls });
 };
+
+// テスト用：ダイセキのニュース一覧データ（JSON）と同じ形
+export type DaisekiEntry = { title: string; date: string; code: string; url?: string; type?: string };
+
+export const DAISEKI_ENTRIES: DaisekiEntry[] = [
+  { title: '事業譲渡契約締結に関するお知らせ', date: '2026/11/30 15:30:00', code: '14', url: 'https://www.xj-storage.jp/x/c.pdf' },
+  { title: '第２四半期決算短信', date: '2026/10/5 15:30:00', code: '4', url: 'https://www.xj-storage.jp/x/b.pdf' },
+  { title: 'English material', date: '2026/10/05 15:30:00', code: '15', url: 'https://www.xj-storage.jp/x/a.pdf' },
+];
+
+export const daisekiJson = (entries: DaisekiEntry[] = DAISEKI_ENTRIES) =>
+  JSON.stringify({
+    items: entries.map((e) => ({
+      title: e.title,
+      publishDate: e.date,
+      disclosureCode: e.code,
+      files: e.url ? [{ type: e.type ?? 'PDF-GENERAL', url: e.url }] : [],
+    })),
+  });
