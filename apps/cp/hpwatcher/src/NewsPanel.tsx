@@ -1,9 +1,7 @@
-import { useCallback, useState } from 'react';
-import type { Source } from './sources';
-import type { NewsItem } from './news';
-import { clearRead, loadRead, markRead, saveRead, unreadIds, type ReadState } from './storage';
+import { useState } from 'react';
+import type { NewsFeed } from './useNews';
 
-type Props = { source: Source; fetchFn?: typeof fetch; now: () => Date };
+type Props = { feed: NewsFeed };
 
 const fmtDate = (d: string) => d.replace(/-/g, '/');
 const fmtTime = (iso: string) => {
@@ -13,58 +11,13 @@ const fmtTime = (iso: string) => {
   return `${d.getFullYear()}/${p(d.getMonth() + 1)}/${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}`;
 };
 
-/** 1社分の新着（確認ボタンと一覧）。読み込みの状態と既読の記録は会社ごとに持つ */
-export default function NewsPanel({ source, fetchFn, now }: Props) {
-  const [items, setItems] = useState<NewsItem[]>([]);
-  const [readState, setReadState] = useState<ReadState | null>(() => loadRead(source.storageKey));
-  const [unread, setUnread] = useState<Set<string>>(new Set());
-  const [fetchedAt, setFetchedAt] = useState('');
-  const [loading, setLoading] = useState(false);
-  const [error, setError] = useState('');
+/** 1社分の新着（確認ボタンと一覧） */
+export default function NewsPanel({ feed }: Props) {
+  const { source, items, readState, unread, fetchedAt, loading, error, load, commit, reset } = feed;
   const [onlyUnread, setOnlyUnread] = useState(false);
 
-  const load = useCallback(async () => {
-    setLoading(true);
-    setError('');
-    try {
-      const r = await source.load(fetchFn ?? fetch);
-      const ids = r.items.map((i) => i.id);
-      const current = loadRead(source.storageKey);
-      if (current) {
-        setUnread(unreadIds(ids, current));
-        setReadState(current);
-      } else {
-        // 初めて使うとき：今ある記事を既読にして、次回から新着を表示する
-        const first = markRead(ids, null, now());
-        saveRead(first, source.storageKey);
-        setReadState(first);
-        setUnread(new Set());
-      }
-      setItems(r.items);
-      setFetchedAt(r.fetchedAt);
-    } catch (e) {
-      setError(e instanceof Error ? e.message : '読み取りに失敗しました。');
-    } finally {
-      setLoading(false);
-    }
-  }, [source, fetchFn, now]);
-
-  const commit = (ids: string[]) => {
-    const next = markRead(ids, readState, now());
-    saveRead(next, source.storageKey);
-    setReadState(next);
-    setUnread((prev) => {
-      const s = new Set(prev);
-      ids.forEach((id) => s.delete(id));
-      return s;
-    });
-  };
-
-  const reset = () => {
-    if (!window.confirm(`${source.label}の既読の記録を消しますか？（次に確認したときは、初めてと同じ扱いになります）`)) return;
-    clearRead(source.storageKey);
-    setReadState(null);
-    setUnread(new Set());
+  const confirmReset = () => {
+    if (window.confirm(`${source.label}の既読の記録を消しますか？（次に確認したときは、初めてと同じ扱いになります）`)) reset();
   };
 
   const shown = onlyUnread ? items.filter((i) => unread.has(i.id)) : items;
@@ -86,7 +39,8 @@ export default function NewsPanel({ source, fetchFn, now }: Props) {
         </div>
         <p className="muted small">
           {fetchedAt && <>取得：{fmtTime(fetchedAt)}</>}
-          {readState && <> ／ 前回の既読：{fmtTime(readState.checkedAt)}</>}
+          {fetchedAt && readState && ' ／ '}
+          {readState && <>前回の既読：{fmtTime(readState.checkedAt)}</>}
         </p>
         <div className="actions">
           <button type="button" onClick={() => void load()} disabled={loading}>
@@ -139,7 +93,7 @@ export default function NewsPanel({ source, fetchFn, now }: Props) {
             {source.siteName} {source.listName}
           </a>
         </p>
-        <button type="button" className="link" onClick={reset}>
+        <button type="button" className="link" onClick={confirmReset}>
           既読の記録を消す
         </button>
       </section>

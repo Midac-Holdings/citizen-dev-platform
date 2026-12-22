@@ -141,4 +141,44 @@ describe('App', () => {
     expect(loadRead()).toEqual(midac);
     expect(loadRead('cp-hpwatcher:read:daiseki')).toEqual(daiseki);
   });
+
+  // 会社ごとに違う応答を返す fetch の代わり
+  const threeSites = (bodies: { midac: string; daiseki: string; daiei: string }) => {
+    const calls: string[] = [];
+    const fn = (async (input: RequestInfo | URL) => {
+      const url = decodeURIComponent(String(input));
+      calls.push(url);
+      const body = url.includes('www.midac.jp') ? bodies.midac : url.includes('xj-storage') ? bodies.daiseki : bodies.daiei;
+      if (!body) return new Response(JSON.stringify({ error: '読み取りできませんでした' }), { status: 502 });
+      return new Response(JSON.stringify({ status: 200, body, fetchedAt: '2026-11-18T01:00:00.000Z' }), { status: 200 });
+    }) as typeof fetch;
+    return Object.assign(fn, { calls });
+  };
+  const gather = () => userEvent.click(screen.getByRole('button', { name: '3社の新着をまとめて集める' }));
+
+  it('「3社の新着をまとめて集める」で3社を1回ずつ読み、合計と会社ごとの件数を出す', async () => {
+    saveRead({ ids: BASE_ENTRIES.map((e) => `/news/${e.id}.html`), checkedAt: '2026-11-17T00:00:00.000Z' });
+    saveRead({ ids: ['https://www.xj-storage.jp/x/c.pdf'], checkedAt: '2026-11-17T00:00:00.000Z' }, 'cp-hpwatcher:read:daiseki');
+    const f = threeSites({ midac: withNew, daiseki: daisekiJson(), daiei: daieiHtml() });
+    render(<App fetchFn={f} now={now} />);
+    expect(screen.getByRole('status')).toHaveTextContent('待機中');
+    await gather();
+    expect(await screen.findByText('2件')).toBeInTheDocument();
+    expect(f.calls).toHaveLength(3);
+    expect(screen.getByRole('button', { name: 'ミダック' })).toHaveAccessibleDescription('新着 1件');
+    expect(screen.getByRole('button', { name: 'ダイセキ' })).toHaveAccessibleDescription('新着 1件');
+    expect(screen.getByRole('button', { name: '大栄環境' })).toHaveAccessibleDescription('新着なし');
+    await userEvent.click(screen.getByRole('button', { name: 'すべて既読にする' }));
+    expect(screen.getByText('1件')).toBeInTheDocument();
+  });
+
+  it('まとめて集めたとき、1社が失敗しても残りの会社は表示する', async () => {
+    render(<App fetchFn={threeSites({ midac: newsHtml(), daiseki: '', daiei: daieiHtml() })} now={now} />);
+    await gather();
+    expect(await screen.findByText('2社から6件の記事を集めました')).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: '展示会出展のお知らせ' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'ダイセキ' })).toHaveAccessibleDescription('読み取り失敗');
+    await userEvent.click(screen.getByRole('button', { name: 'ダイセキ' }));
+    expect(screen.getByRole('alert')).toHaveTextContent('読み取りできませんでした');
+  });
 });
