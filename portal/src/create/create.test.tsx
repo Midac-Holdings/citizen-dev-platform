@@ -246,6 +246,47 @@ describe('下書き', () => {
   });
 });
 
+describe('下書きを、依頼文を渡したあとに消す', () => {
+  const KEY = 'portal.create.draft';
+  const make = async (draft: Requirements) => {
+    localStorage.setItem(KEY, JSON.stringify(draft));
+    const user = userEvent.setup();
+    const view = render(<CreatePage />);
+    await user.click(screen.getByRole('button', { name: 'Claude Code への依頼文を作る' }));
+    return { user, view };
+  };
+
+  it('依頼文をコピーすると、次に開いたときは空から始まる。コピー前と、コピー後の書き直しは残る', async () => {
+    const { user, view } = await make({ ...filled, access: '全社員' });
+    expect(localStorage.getItem(KEY)).not.toBeNull();
+    await user.click(screen.getByRole('button', { name: '依頼文をコピー' }));
+    expect(await screen.findByText(/空の状態から始まります/)).toBeInTheDocument();
+    expect(localStorage.getItem(KEY)).toBeNull();
+    expect(screen.getByLabelText('① アプリ名')).toHaveValue('会議室予約');
+    view.unmount();
+    const next = render(<CreatePage />);
+    expect(screen.getByLabelText('① アプリ名')).toHaveValue('');
+    next.unmount();
+
+    const again = await make({ ...filled, access: '全社員' });
+    await again.user.click(screen.getByRole('button', { name: '依頼文をコピー' }));
+    await again.user.type(screen.getByLabelText('① アプリ名'), '2');
+    expect(localStorage.getItem(KEY)).toContain('会議室予約2');
+    localStorage.clear();
+  });
+
+  it('利用者を限るアプリは、AI担当への連絡文も渡すまで残す', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => new Response('', { status: 404 })));
+    const { user } = await make(filled);
+    await user.click(screen.getByRole('button', { name: '依頼文をコピー' }));
+    expect(localStorage.getItem(KEY)).not.toBeNull();
+    await user.click(screen.getByRole('button', { name: '連絡文をコピー' }));
+    expect(await screen.findByText(/空の状態から始まります/)).toBeInTheDocument();
+    expect(localStorage.getItem(KEY)).toBeNull();
+    vi.unstubAllGlobals();
+  });
+});
+
 describe('例を Tab キーでそのまま入れる', () => {
   it('空欄で Tab を押すと例が入り、カーソルは残る。入力済み・Shift+Tab・メールアドレスの欄は今までどおり', async () => {
     localStorage.clear();
