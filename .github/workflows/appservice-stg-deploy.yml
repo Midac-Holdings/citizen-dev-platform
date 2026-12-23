@@ -142,9 +142,27 @@ jobs:
           SHA: ${{ needs.build.outputs.sha }}
           URL: ${{ steps.deploy.outputs.webapp-url }}
         run: |
+          site="${URL%/}"
+          repo="${{ github.repository }}"
+          # この PR で変更されたアプリ（apps/<部署コード>/<アプリ名>/）の名前と、アプリの画面の URL。
+          # コメントは GitHub の通知メールの本文にもなるので、最初の行にアプリ名を出す。
+          # アプリ名は PR に書かれた文字なので、リンクやメンションになる記号を取り除く
+          names=""
+          links=""
+          apps=$(gh api "repos/$repo/pulls/$PR/files" --paginate --jq '.[] | select(.status != "removed") | .filename' \
+            | sed -nE 's#^apps/([a-z0-9-]+)/([a-z0-9-]+)/.*#\1/\2#p' | sort -u)
+          for app in $apps; do
+            name=$(gh api "repos/$repo/contents/apps/$app/app.manifest.json?ref=$SHA" -H 'Accept: application/vnd.github.raw+json' \
+              | jq -r '.name // ""' | tr -d '\r\n`<>@[]()*_#|\\') || name=""
+            name="${name:-$app}"
+            names="${names:+$names、}$name"
+            links="${links}- $name：$site/$app/"$'\n'
+          done
+          # アプリ以外の変更だけなら、ポータルのトップページ
+          [ -n "$links" ] || links="- ポータル：$site/"$'\n'
           body=$(printf '%s\n\n%s\n%s\n\n%s' \
-            "**プレビュー2（検証用）に公開しました**（AI担当の確認用）" \
-            "- URL：${URL%/}/" \
-            "- コミット：\`${SHA:0:7}\`" \
+            "**${names:+「$names」を}プレビュー2（検証用）に公開しました**（AI担当の確認用）" \
+            "$links" \
+            "コミット：\`${SHA:0:7}\`" \
             "別の PR をプレビュー2に公開すると上書きされます。このコメントの後に push した変更は入っていません。")
           gh api "repos/${{ github.repository }}/issues/$PR/comments" -f body="$body" > /dev/null
