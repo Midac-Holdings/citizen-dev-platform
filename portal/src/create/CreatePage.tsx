@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from 'react';
+import { useEffect, useState, type FormEvent } from 'react';
 import {
   ACCESS_OPTIONS,
   EMPTY,
@@ -47,6 +47,14 @@ function saveDraft(r: Requirements) {
   }
 }
 
+function clearDraft() {
+  try {
+    localStorage.removeItem(DRAFT_KEY);
+  } catch {
+    // 消せなくても画面は使える
+  }
+}
+
 /** 例をそのまま入れられる欄（メールアドレス・URL の欄は、架空の例が入ると困るので除く） */
 const SAMPLE_FIELDS = ['appName', 'summary', 'accessDetail', 'currentWork', 'hoursPerMonth', 'dept', 'slug', 'pages', 'items', 'linkKey', 'output'] as const;
 type SampleField = (typeof SAMPLE_FIELDS)[number];
@@ -67,6 +75,8 @@ export default function CreatePage() {
   const [copied, setCopied] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
   const [noticeCopied, setNoticeCopied] = useState(false);
+  /** 連絡文を Outlook・メールアプリで開いた */
+  const [noticeOpened, setNoticeOpened] = useState(false);
   /** 利用者登録の連絡先（管理画面で設定。連絡文ができたときに読み込む） */
   const [noticeTo, setNoticeTo] = useState<string | null>(null);
 
@@ -78,6 +88,7 @@ export default function CreatePage() {
     setCopied(false);
     setNotice(null);
     setNoticeCopied(false);
+    setNoticeOpened(false);
   }
 
   /** 空欄で Tab キーを押すと、例をそのまま入れる */
@@ -86,17 +97,14 @@ export default function CreatePage() {
   /** 入力をすべて消して、新しく書き始める（保存していた下書きも消す） */
   function clearAll() {
     if (!window.confirm('入力した内容をすべて消して、新しく書き始めますか？')) return;
-    try {
-      localStorage.removeItem(DRAFT_KEY);
-    } catch {
-      // 消せなくても画面はリセットする
-    }
+    clearDraft();
     setForm(EMPTY);
     setErrors({});
     setRequest(null);
     setCopied(false);
     setNotice(null);
     setNoticeCopied(false);
+    setNoticeOpened(false);
   }
 
   const hasInput = JSON.stringify(form) !== JSON.stringify(EMPTY);
@@ -111,6 +119,7 @@ export default function CreatePage() {
     if (ok && isRestricted(form) && noticeTo === null) loadSettings().then((s) => setNoticeTo(s?.membersNoticeTo ?? ''));
     setCopied(false);
     setNoticeCopied(false);
+    setNoticeOpened(false);
   }
 
   async function copy() {
@@ -132,6 +141,13 @@ export default function CreatePage() {
       setNoticeCopied(false);
     }
   }
+
+  // 依頼文をコピーし、（利用者を限るアプリなら）連絡文も渡したら、保存していた下書きを消す。
+  // 次に開いたときは空から始まり、薄い字の例が見える。今の画面の内容は残り、書き直せばまた保存される
+  const finished = copied && (!notice || noticeCopied || noticeOpened);
+  useEffect(() => {
+    if (finished) clearDraft();
+  }, [finished]);
 
   const memberCount = parseMembers(form.members).emails.length;
   const noticeSubject = `【利用者登録のお願い】${form.appName.trim()}`;
@@ -393,7 +409,7 @@ export default function CreatePage() {
                 Claude Code を開く
               </a>
             </div>
-            {copied && <p className="done" role="status">コピーしました</p>}
+            {copied && <p className="done" role="status">コピーしました{finished && '（次にこのページを開くと、空の状態から始まります）'}</p>}
           </section>
         )}
 
@@ -407,10 +423,10 @@ export default function CreatePage() {
             <textarea className="request" rows={10} readOnly value={notice} aria-label="AI担当への連絡文" />
             {noticeTo && <p className="hint">宛先：{noticeTo.split(',').join('、')}</p>}
             <div className="actions">
-              <a className="primary" href={outlookComposeUrl(noticeTo ?? '', noticeSubject, notice)} target="_blank" rel="noopener noreferrer">
+              <a className="primary" href={outlookComposeUrl(noticeTo ?? '', noticeSubject, notice)} onClick={() => setNoticeOpened(true)} target="_blank" rel="noopener noreferrer">
                 Outlook で開く
               </a>
-              <a className="button-link" href={mailtoUrl(noticeTo ?? '', noticeSubject, notice)}>
+              <a className="button-link" href={mailtoUrl(noticeTo ?? '', noticeSubject, notice)} onClick={() => setNoticeOpened(true)}>
                 メールアプリで開く
               </a>
               <button type="button" className="button-link" onClick={copyNotice}>
