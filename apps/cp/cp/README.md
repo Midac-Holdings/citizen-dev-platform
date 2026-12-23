@@ -2,7 +2,8 @@
 
 手書きの産業廃棄物マニフェスト（PDF）を AI で読み取り、確認・修正して Excel に出力する。PDF の1ページが Excel の1シートになる。
 
-- 読み取りは基盤の AI 読み取り API（`/api/ai/cp-cp/extract`）を使う。**`tools/app-capabilities.json` に `"cp-cp": ["ai-document"]` の登録が必要**（AI担当が行う）
+- **現在は見本版**：AI 読み取りの登録前に画面を確かめるため、`src/extract.ts` は仮の結果を返す（通信なし）。登録後に本物の読み取りへ戻す
+- 本物の読み取りは基盤の AI 読み取り API（`/api/ai/cp-cp/extract`）を使う。**`tools/app-capabilities.json` に `"cp-cp": ["ai-document"]` の登録が必要**（AI担当が行う）
 - PDF はブラウザの中で1ページずつに分け、順番に読み取る（20ページまで・1ページ8MBまで）。1ページにつき API を1回使う
 - 読み取る項目は `src/fields.ts`。API の上限が20項目なので、増やすときは注意する
 - 担当者の氏名は読み取り項目に入れていない（PDF の画像には写ったまま、社内の AI に送られる）

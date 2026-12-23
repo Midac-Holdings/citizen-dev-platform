@@ -23,5 +23,5 @@ export function toXlsxBlob(pages: SheetInput[]): Promise<Blob> {
 }
 
 export function exportFileName(pdfName: string): string {
-  return `${pdfName.replace(/\.pdf$/i, '')}_読み取り.xlsx`;
+  return `${pdfName.replace(/\.pdf$/i, '')}_見本.xlsx`;
 }

@@ -3,28 +3,31 @@ import userEvent from '@testing-library/user-event';
 import { PDFDocument } from 'pdf-lib';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import App from './App';
+import { extractPage } from './extract';
+import { toValues } from './fields';
 
-afterEach(() => vi.unstubAllGlobals());
+vi.mock('./extract', () => ({ extractPage: vi.fn() }));
+
+afterEach(() => vi.mocked(extractPage).mockReset());
 
 async function pdfFile(pages: number) {
   const doc = await PDFDocument.create();
   for (let i = 0; i < pages; i++) doc.addPage();
   return new File([(await doc.save()) as BlobPart], 'マニフェスト.pdf', { type: 'application/pdf' });
 }
-const ok = (no: string) => new Response(JSON.stringify({ values: { kofu_no: no }, note: '' }));
-const ng = () => new Response(JSON.stringify({ error: '時間切れです' }), { status: 504 });
+const ok = (no: string) => ({ values: toValues({ kofu_no: no }), note: '' });
 
 describe('App', () => {
   it('ポータルに戻るリンクがあり、保存されないことを知らせる', () => {
     render(<App />);
     expect(screen.getByRole('link', { name: /ポータルに戻る/ })).toHaveAttribute('href', '/');
     expect(screen.getByText(/このアプリには保存されません/)).toBeInTheDocument();
+    expect(screen.getByText(/まだ文字は読み取りません/)).toBeInTheDocument();
     expect(screen.getByRole('button', { name: '読み取る' })).toBeDisabled();
   });
 
   it('1ページずつ読み取り、失敗したページをやり直し、直した内容を Excel に出力する', async () => {
-    const f = vi.fn().mockResolvedValueOnce(ok('111')).mockResolvedValueOnce(ng()).mockResolvedValueOnce(ok('222'));
-    vi.stubGlobal('fetch', f);
+    const f = vi.mocked(extractPage).mockResolvedValueOnce(ok('111')).mockRejectedValueOnce(new Error('時間切れです')).mockResolvedValueOnce(ok('222'));
     const download = vi.fn();
     const user = userEvent.setup();
     render(<App download={download} />);
@@ -44,7 +47,7 @@ describe('App', () => {
     await user.type(box, '119');
     expect(screen.getByDisplayValue('119')).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'Excel に出力する' }));
-    await waitFor(() => expect(download).toHaveBeenCalledWith(expect.any(Blob), 'マニフェスト_読み取り.xlsx'));
+    await waitFor(() => expect(download).toHaveBeenCalledWith(expect.any(Blob), 'マニフェスト_見本.xlsx'));
     expect(screen.getByText('Excel に出力しました（2シート）。')).toBeInTheDocument();
   });
 
