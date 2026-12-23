@@ -47,6 +47,22 @@ describe('人気ランキング', () => {
     expect(screen.queryByRole('region', { name: /人気アプリランキング/ })).not.toBeInTheDocument();
   });
 
+  it('カテゴリを選ぶ・検索すると、ランキングを閉じて結果を見せる（「すべて」を選び直しても閉じる）', async () => {
+    render(<App apps={fixtureApps} loadViewer={swa(['authenticated', 'general_affairs'])} loadRanking={() => Promise.resolve(ranking)} />);
+    const toggle = await screen.findByRole('button', { name: /人気アプリランキング/ });
+    for (const act of [
+      () => userEvent.click(screen.getByRole('button', { name: '管理' })),
+      () => userEvent.click(screen.getByRole('button', { name: 'すべて' })),
+      () => userEvent.click(screen.getByRole('button', { name: 'すべて' })),
+      () => userEvent.type(screen.getByRole('searchbox'), '備品'),
+    ]) {
+      await userEvent.click(toggle);
+      expect(screen.getByRole('region', { name: /人気アプリランキング/ })).toBeInTheDocument();
+      await act();
+      expect(screen.queryByRole('region', { name: /人気アプリランキング/ })).not.toBeInTheDocument();
+    }
+  });
+
   it('見えるアプリだけを利用回数の多い順に出す。同じ回数は同じ順位', async () => {
     render(<App apps={fixtureApps} loadViewer={swa(['authenticated'])} loadRanking={() => Promise.resolve(ranking)} />);
     expect(await rows()).toEqual(['1位🧩会議室予約12回', '1位🧩備品申請12回']);

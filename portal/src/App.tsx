@@ -32,6 +32,7 @@ export default function App({ apps: allApps = portalApps, loadViewer, loadRankin
   const [query, setQuery] = useState('');
   const [category, setCategory] = useState<CategoryFilter>('all');
   const [ranking, setRanking] = useState<Ranking | null>(null);
+  // 開いたままだとアプリ一覧が下に押し出され、絞り込んでも変わらないように見えるので、絞り込み・検索をしたら閉じる
   const [rankingOpen, setRankingOpen] = useState(false);
 
   useEffect(() => {
@@ -115,10 +116,16 @@ export default function App({ apps: allApps = portalApps, loadViewer, loadRankin
           <>
             <SearchControls
               query={query}
-              onQueryChange={setQuery}
+              onQueryChange={(q) => {
+                setQuery(q);
+                setRankingOpen(false);
+              }}
               categories={categories}
               category={activeCategory}
-              onCategoryChange={setCategory}
+              onCategoryChange={(c) => {
+                setCategory(c);
+                setRankingOpen(false);
+              }}
               extraChip={
                 ranking && (
                   <button
